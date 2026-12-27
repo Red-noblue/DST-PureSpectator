@@ -27,9 +27,9 @@ Merge this entry into the existing return table of each shard's `modoverrides.lu
 
 Roaming speed · 自由移动速度可选 6、10 或 15，默认 10。
 
-Use Tab → player actions → Grant or Revoke. Chat alternatives are `/oballow <userID>` and `/obdeny <userID>`. Revocation ends active viewing. Grants expire on disconnect, shard transfer or restart.
+Use Tab → player actions → Grant or Revoke. Chat alternatives are `/oballow <userID>` and `/obdeny <userID>`. Revocation ends active viewing. Temporary grants expire on disconnect, shard transfer or restart. Use the permissions tab for persistent grants. Saved settings and roles are shard-local and roll back with the world.
 
-管理员按 Tab 选择同分片玩家，通过玩家操作菜单授予或撤销观战。撤销立即结束观战。离线、切换分片或重启后需重新授权。无需把观战者设为服务器管理员。
+管理员按 Tab 选择同分片玩家，通过玩家操作菜单授予或撤销观战。撤销立即结束观战。临时授权在离线、切换分片或重启后失效。在权限管理页可长期授权，设置和长期权限按分片保存并随世界回档。无需把观战者设为服务器管理员。
 
 ## Local testing · 本地测试
 
