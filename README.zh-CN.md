@@ -2,15 +2,15 @@
 
 # 纯观战 · Pure Spectator
 
-[English](README.md) · [反馈问题或建议](https://github.com/Red-noblue/DST-PureSpectator/issues/new/choose) · [参与开发](CONTRIBUTING.md)
+**[前往 Steam 创意工坊订阅](https://steamcommunity.com/sharedfiles/filedetails/?id=3864144182)** · [English](README.md) · [反馈问题或建议](https://github.com/Red-noblue/DST-PureSpectator/issues/new/choose) · [参与开发](CONTRIBUTING.md)
 
 在《饥荒联机版》里活着观战队友。跟船出海、观察走位，或自由移动查看周围情况。退出时回到开始观战的位置。
 
-**0.5.0 测试版，暂未上架 Steam 创意工坊。** 房主启用一个包含镜头控制的服务端模组即可，无需独立客户端版或全球定位。
+**0.5.0 测试版。** 房主启用一个包含镜头控制的服务端模组即可，无需独立客户端版或全球定位。
 
-## 本地联机测试
+## 开始使用
 
-先备份世界。在服务器和每位测试玩家的游戏目录中，将 [server](server) 文件夹复制为 `mods/PureSpectatorServer`。建房时启用该模组。[专服配置](docs/hosting.md)
+先备份世界。通过上方链接订阅，建房时在「服务器模组」中启用「纯观战」。使用专用服务器请查看[专服配置](docs/hosting.md)。
 
 默认由管理员在 Tab 玩家列表中实时授权。你和目标需在同一分片。请先脱离战斗、收起光源，在陆地上关闭聊天和菜单后使用。
 

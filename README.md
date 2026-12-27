@@ -2,15 +2,15 @@
 
 # Pure Spectator · 纯观战
 
-[简体中文](README.zh-CN.md) · [Report a bug or request a feature](https://github.com/Red-noblue/DST-PureSpectator/issues/new/choose) · [Contribute](CONTRIBUTING.md)
+**[Subscribe on Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3864144182)** · [简体中文](README.zh-CN.md) · [Report a bug or request a feature](https://github.com/Red-noblue/DST-PureSpectator/issues/new/choose) · [Contribute](CONTRIBUTING.md)
 
 Watch a teammate sail, explore or fight a boss in **Don't Starve Together** while your character stays alive. Follow a player on the same shard, move freely, then return to your starting point.
 
-**0.5.0 beta · source build.** The Steam Workshop item is pending. The host enables one mod containing both the server logic and camera controls. No separate client mod or Global Positions dependency.
+**0.5.0 Beta.** The host enables one server mod with built-in camera controls. No separate client mod or Global Positions dependency.
 
-## Try it in a test world
+## Get started
 
-Back up your world. Copy the [server](server) folder as `mods/PureSpectatorServer` on the host and each test client. Enable the server mod. For a dedicated server, see [host settings](docs/hosting.md).
+Back up your world. Subscribe using the link above, then enable **Pure Spectator** under Server Mods when hosting. For dedicated servers, see [host settings](docs/hosting.md).
 
 By default an admin grants access from the Tab player menu. Start alive on land with another player on the same shard. Put away light sources and leave combat first. Chat and menus can intercept keys.
 
