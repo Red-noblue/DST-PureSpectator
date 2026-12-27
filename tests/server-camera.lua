@@ -4,6 +4,8 @@ KEY_SPACE=6
 CONTROL_MOVE_RIGHT,CONTROL_MOVE_LEFT,CONTROL_MOVE_DOWN,CONTROL_MOVE_UP=7,8,9,10
 local pressed,move=0,nil
 local key,control,events={},{},{}
+local offset
+function Vector3(x,y,z) return {x=x,y=y,z=z} end
 local rpc,step,tick,focus,rotation
 local function yes() return true end
 local function no() return false end
@@ -18,7 +20,7 @@ local pc={IsEnabled=no,RotLeft=function() rotation=-1 end,RotRight=function() ro
 ThePlayer={HUD=hud,components={playercontroller=pc},DoPeriodicTask=function(_,dt,f)
     tick=f return {Cancel=function() tick=nil end} end}
 TheCamera={GetRightVec=function() return {x=0,z=1} end,GetDownVec=function() return {x=-1,z=0} end,Snap=function() end}
-TheFocalPoint={components={focalpoint={inst={IsValid=yes},StartFocusSource=function(_,p,k,t) focus=t end,
+TheFocalPoint={components={focalpoint={inst={IsValid=yes},StartFocusSource=function(_,p,k,t,min,max,priority,update,off) focus,offset=t,off end,
     StopFocusSource=function() focus=nil end}}}
 function GetModRPC(_,k) return k end
 function SendModRPCToServer(k,s,z) if k=="move" then move={s,z} else step=s end end
@@ -59,3 +61,33 @@ move=nil pressed=10 tick()
 assert(not move and focus==b)
 rpc("","") assert(not tick and not focus)
 print("PASS free without target, server-disabled movement, focus restoration")
+
+local x=0
+b.Transform={GetWorldPosition=function() return x,0,0 end}
+for _,fps in ipairs({30,60,120}) do
+    x=0
+    rpc("b","") tick()
+    local first=offset
+    rpc("b","") tick()
+    assert(offset==first)
+    local function sample(dt)
+        local o=offset(dt,{target=b})
+        assert(o.y==1.5 and o.z==0)
+        return x+o.x
+    end
+    local dt=1/fps
+    local prev,raw,noise,filtered=sample(dt),0,0,0
+    for i=1,3*fps do
+        x=math.floor(i*10/fps)*.6
+        local pos=sample(dt)
+        assert(pos<=x and x-pos<.65)
+        noise=noise+((x-raw)/dt-6)^2
+        filtered=filtered+((pos-prev)/dt-6)^2
+        prev,raw=pos,x
+    end
+    assert(filtered<noise*.4)
+    print(string.format("PASS %d fps focus speed RMS %.2f -> %.2f",fps,math.sqrt(noise/(3*fps)),math.sqrt(filtered/(3*fps))))
+    x=500 assert(sample(dt)==500)
+    x=502 assert(sample(.5)==502)
+    rpc("","")
+end

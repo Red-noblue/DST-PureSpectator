@@ -28,7 +28,7 @@ local function player(id,x)
         RemoveTag=function(s,k) s[k]=nil end,ListenForEvent=noop,
         OnDespawn=noop,Hide=noop,Show=noop,GetSaveRecord=function(s) return {x=s.x,puid=1},"refs" end}
     p.Transform={GetWorldPosition=function() return p.x,0,0 end}
-    p.Physics={Teleport=function(_,v) p.x=v end,Stop=noop,SetActive=noop}
+    p.Physics={Teleport=function(_,v) p.x=v p.warps=(p.warps or 0)+1 end,Stop=noop,SetActive=noop}
     p.components={health={IsInvincible=function(s) return s.invincible end,SetInvincible=function(s,v) s.invincible=v end},
         playercontroller={IsEnabled=yes,Enable=noop},inventory={GetActiveItem=noop},
         locomotor={Stop=noop},hunger={IsPaused=yes,Resume=error,Pause=error}}
@@ -42,6 +42,9 @@ a.notarget=true
 a.components.health.invincible=true
 request(a,42) assert(not a.update)
 request(a,0) assert(a.x==500 and state=="b")
+local warps=a.warps
+for i=1,10 do a:update() end
+assert(a.warps==warps)
 b.x=450 a:update() assert(a.x==450)
 move(a,0/0,0) move(a,999,0) assert(a.x==450)
 move(a,1,1) assert(a.x>450 and a.x<450.5)

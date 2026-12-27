@@ -38,6 +38,8 @@ function W:OnDestroy() self:Kill() end
 function W:GetRegionSize() return 100 end
 W.SetTruncatedString=W.SetString
 W.SetColour,W.SetScale,W.Set,W.SetHoverText,W.Select=noop,noop,noop,noop,noop
+function W:GetString() return self.str end
+function W:SetScale(s) self.scale=s end
 local function button(fn,text)
     local w=W()
     w.text=W()
@@ -52,7 +54,7 @@ local function find(w,str)
         if hit then return hit end
     end
 end
-package.loaded["widgets/redux/templates"]={ScreenRoot=W,CurlyWindow=W,BackgroundTint=W,StandardButton=button}
+package.loaded["widgets/redux/templates"]={ScreenRoot=W,CurlyWindow=function(x,y) assert(x==940*(5/6) and y==425) return W() end,BackgroundTint=W,StandardButton=button}
 for _,s in ipairs({"widget","screen","text","playerbadge"}) do package.loaded["widgets/"..s]=W end
 package.loaded["screens/redux/popupdialog"]=function(_,_,buttons) return {accept=buttons[1].cb} end
 local hud={controls={top_root=W()}}
@@ -85,7 +87,9 @@ eye.down() eye.click()
 assert(sent[2]=="watch" and sent[3]=="B")
 board.scroll_list.updatefn(row,"self")
 assert(eye.hidden)
+assert(board.pssOpen.x==-190 and board.pssOpen.y==178)
 board.pssOpen.click()
+assert(math.abs(current.root.children[1].scale-.94*5/6)<.0001)
 local data={rank=0,can=true,version=1,rules=PSSPolicy.rules,rows={{id="one",available=true}}}
 handlers.panel(data)
 assert(find(current,"跟随") and not find(current,"权限管理"))

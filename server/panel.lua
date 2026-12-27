@@ -72,11 +72,13 @@ local Panel=G.Class(Screen,function(self)
     Screen._ctor(self,"PureSpectatorPanel")
     self:AddChild(T.BackgroundTint(.55))
     self.root=self:AddChild(T.ScreenRoot())
-    local window=add(self.root,T.CurlyWindow(940,510,"观战面板"),0,-14)
-    window:SetScale(.94)
+    -- NineSlice:SetScale only resizes the trim. Resize the center separately.
+    local scale=5/6
+    local window=add(self.root,T.CurlyWindow(940*scale,510*scale,"观战面板"),0,-14*scale)
+    window:SetScale(.94*scale)
     self.body=add(self.root,Widget("PSSBody"),0,0)
     self.page,self.offset,self.refresh=1,0,2
-    self.closeButton=button(self.root,"×",409,197,48,function() self:Close() end)
+    self.closeButton=button(self.root,"×",395,200,48,function() self:Close() end)
     self.default_focus=self.closeButton
     label(self.body,"正在获取当前分片的名单…",0,0,26)
 end)
@@ -206,7 +208,7 @@ function Panel:Permissions()
         badge(b,r.id,-380,y,.67)
         local btn=button(b,"",-242,y,202,function() self.selected=r.id self:Draw() end,46)
         btn.text:SetTruncatedString(name(r.id),174,24,true)
-        btn:SetHoverText(name(r.id))
+        if btn.text:GetString()~=name(r.id) then btn:SetHoverText(name(r.id)) end
         label(b,role(r),-69,y,21,126,self.selected==r.id and gold or nil)
     end
     if not selected then label(b,"选择左侧玩家",210,0,26) return end
@@ -314,7 +316,7 @@ end
 local function extend(board)
     if not board.root then return end
     if not board.pssOpen then
-        board.pssOpen=button(board.root,"观战面板",-327,151,137,function()
+        board.pssOpen=button(board.root,"观战面板",-190,178,137,function()
             board:Close()
             open()
         end,38)

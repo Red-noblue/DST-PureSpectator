@@ -223,7 +223,8 @@ local function follow(p)
         return
     end
     local x,z = position(s.target)
-    p.Physics:Teleport(x,0,z)
+    local px,py,pz = p.Transform:GetWorldPosition()
+    if px~=x or py~=0 or pz~=z then p.Physics:Teleport(x,0,z) end
 end
 
 local function tick(p)

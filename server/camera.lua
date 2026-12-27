@@ -1,6 +1,6 @@
 local G = GLOBAL
 local ns = "PureSpectatorServer"
-local owner, focus, target, timer
+local owner, focus, target, timer, cameraRoam
 local function ready()
     local p = G.ThePlayer
     return p and p.HUD and G.TheFrontEnd:GetActiveScreen() == p.HUD and not p.HUD:HasInputFocus()
@@ -19,6 +19,22 @@ local function direction()
     return r.x*x+d.x*y,r.z*x+d.z*y
 end
 
+-- Smooth only this focus source in world space. DST already subtracts the
+-- moving observer and needs the default 1.5 camera height when given an offset.
+local function followOffset()
+    local sx,sz
+    return function(dt,params)
+        local x,_,z = params.target.Transform:GetWorldPosition()
+        if not sx or dt >= .2 or (x-sx)^2+(z-sz)^2 > 16 then
+            sx,sz = x,z
+        elseif dt > 0 then
+            local alpha = 1-G.math.exp(-dt/.045)
+            sx,sz = sx+(x-sx)*alpha,sz+(z-sz)*alpha
+        end
+        return G.Vector3(sx-x,1.5,sz-z)
+    end
+end
+
 local function reset()
     if timer then timer:Cancel() end
     if focus and focus.inst:IsValid() then focus:StopFocusSource(owner,ns) end
@@ -26,12 +42,15 @@ local function reset()
 end
 
 AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump)
-    reset()
     local free = G.string.sub(id,1,1)=="@"
     if PSSView then PSSView.state(id,roam,jump) end
     if msg~="" and G.ChatHistory then G.ChatHistory:OnSystemMessage("[观战] "..msg) end
+    if owner and owner==G.ThePlayer and target and target.userid==id and target:IsValid()
+        and focus and focus.inst:IsValid() and cameraRoam==roam then return end
+    reset()
     if id == "" or not G.ThePlayer then return end
     owner = G.ThePlayer
+    cameraRoam = roam
     -- Arrival of the control message can precede replication of the target.
     waitRelease=true
     timer = owner:DoPeriodicTask(2*G.FRAMES,function()
@@ -48,12 +67,13 @@ AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump)
         if free then return end
         local point = G.TheFocalPoint
         if not point then return end
+        if target and target:IsValid() and target.userid==id and focus==point.components.focalpoint then return end
         for _,v in G.ipairs(G.AllPlayers) do
             if v.userid == id and v:IsValid() then
                 local f = point.components.focalpoint
                 if f and (target ~= v or focus ~= f) then
                     focus,target = f,v
-                    f:StartFocusSource(owner,ns,v,G.math.huge,G.math.huge,1)
+                    f:StartFocusSource(owner,ns,v,G.math.huge,G.math.huge,1,nil,followOffset())
                     G.TheCamera:Snap()
                 end
                 return
