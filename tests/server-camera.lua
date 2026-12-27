@@ -128,3 +128,70 @@ for _,fps in ipairs({30,60,120}) do
     rpc("","")
 end
 print("PASS native pan, bounded lag, step noise, stop, reversal and teleport")
+
+-- Reproduce native focus arbitration and the order SetOffset -> Snap -> pan.
+local fp=TheFocalPoint.components.focalpoint
+local snaps,active=0,nil
+TheCamera.target=TheFocalPoint
+TheCamera.SetOffset=function(self,o) self.targetoffset=o end
+TheCamera.Snap=function(self)
+    snaps=snaps+1
+    self.currentpos.x=self.targetoffset.x
+end
+function FocalPoint_CalcBaseOffset(dt,p)
+    return setmetatable(Vector3(p.target.Transform:GetWorldPosition()),{
+        __add=function(a,b) return Vector3(a.x+b.x,a.y+b.y,a.z+b.z) end})
+end
+local function update(p)
+    if p.updater then p.updater.UpdateFn(1/60,p,ThePlayer,0)
+    else TheCamera:SetOffset(FocalPoint_CalcBaseOffset(0,p)+p.offset(1/60,p)) end
+end
+function fp:StartFocusSource(src,k,t,lo,hi,prio,u,off)
+    active={source=src,id=k,target=t,updater=u,offset=off}
+    self.current_focus=active
+    update(active)
+end
+function fp:StopFocusSource() self.current_focus=nil end
+pressed=0 x=0
+rpc("b","") tick()
+assert(snaps==1)
+for _,delta in ipairs({6,14,25,39,40}) do x=x+delta update(active) end
+assert(snaps==1)
+for _,delta in ipairs({41,-80,200,-200}) do
+    x=x+delta update(active)
+    assert(TheCamera.currentpos.x==x,"same target teleport still panning")
+    update(active)
+end
+assert(snaps==5)
+rpc("","")
+print("PASS camera snaps once per long jump after installing new offset")
+ThePlayer.IsValid=yes
+ThePlayer.Transform=b.Transform
+rpc("@","",true,true) tick()
+assert(active.target==ThePlayer)
+x=x+.6 update(active)
+assert(TheCamera.targetoffset.x>x-.4 and TheCamera.targetoffset.x<=x+.5)
+for i=1,180 do update(active) TheCamera.currentpos.x=TheCamera.currentpos.x+(TheCamera.targetoffset.x-TheCamera.currentpos.x)/15 end
+assert(math.abs(TheCamera.targetoffset.x-x)<.001)
+local count=snaps
+fp.current_focus={}
+x=x+200 update(active)
+assert(snaps==count)
+rpc("","") update(active)
+assert(snaps==count)
+ThePlayer.Transform=nil
+print("PASS bounded free lead, stop, higher-priority focus and exit")
+-- Losing the entity must not switch to another user in the roster.
+AllPlayers={b}
+rpc("b","") tick()
+local old=active
+b.IsValid=no
+AllPlayers={ {userid="other",IsValid=yes,Transform=b.Transform} }
+tick()
+assert(active==old)
+local replacement={userid="b",IsValid=yes,Transform=b.Transform}
+AllPlayers[2]=replacement
+tick()
+assert(active.target==replacement and TheCamera.currentpos.x==x)
+rpc("","")
+print("PASS missing entity, same-user rebind")

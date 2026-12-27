@@ -57,6 +57,41 @@ local function followOffset()
     end
 end
 
+-- FocalPoint calls this only for the winning source. Snap reads the
+-- installed offset immediately, so it must happen after SetOffset.
+local function track(f,v,free)
+    local lastX,lastZ,leadX,leadZ=nil,nil,0,0
+    local updater={}
+    function updater.UpdateFn(dt,params,parent,distSq)
+        local cam=G.TheCamera
+        if owner~=G.ThePlayer or focus~=f or target~=v or f.current_focus~=params
+            or cam.target~=G.TheFocalPoint or not v:IsValid() then return end
+        local x,_,z=v.Transform:GetWorldPosition()
+        local dx,dz=x-(lastX or x),z-(lastZ or z)
+        local dist2=dx*dx+dz*dz
+        local snap=not lastX or dist2>(G.PLAYER_CAMERA_SEE_DISTANCE_SQ or 1600)
+        lastX,lastZ=x,z
+        local base=G.FocalPoint_CalcBaseOffset(dt,params,parent,distSq)
+        local off=params.offset(dt,params)
+        if free then
+            -- Predict only confirmed movement, at most half a world unit.
+            -- Decay while stationary, including blocked server moves.
+            if snap or dt>=.2 or dist2>4 then
+                leadX,leadZ=0,0
+            elseif dt>0 then
+                local decay=G.math.exp(-dt/.05)
+                leadX,leadZ=leadX*decay+dx*.6,leadZ*decay+dz*.6
+                local len=G.math.sqrt(leadX*leadX+leadZ*leadZ)
+                if len>.5 then leadX,leadZ=leadX*.5/len,leadZ*.5/len end
+            end
+            off.x,off.z=off.x+leadX,off.z+leadZ
+        end
+        cam:SetOffset(base+off)
+        if snap then cam:Snap() end
+    end
+    f:StartFocusSource(owner,ns,v,G.math.huge,G.math.huge,1,updater,followOffset())
+end
+
 local function reset()
     if timer then timer:Cancel() end
     if focus and focus.inst:IsValid() then focus:StopFocusSource(owner,ns) end
@@ -86,17 +121,23 @@ AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump)
             end
             SendModRPCToServer(GetModRPC(ns,"move"),dx,dz)
         end
-        if free then return end
         local point = G.TheFocalPoint
         if not point then return end
+        if free then
+            local f=point.components.focalpoint
+            if f and owner.Transform and (focus~=f or target~=owner) then
+                focus,target=f,owner
+                track(f,owner,true)
+            end
+            return
+        end
         if target and target:IsValid() and target.userid==id and focus==point.components.focalpoint then return end
         for _,v in G.ipairs(G.AllPlayers) do
             if v.userid == id and v:IsValid() then
                 local f = point.components.focalpoint
                 if f and (target ~= v or focus ~= f) then
                     focus,target = f,v
-                    f:StartFocusSource(owner,ns,v,G.math.huge,G.math.huge,1,nil,followOffset())
-                    G.TheCamera:Snap()
+                    track(f,v,false)
                 end
                 return
             end
