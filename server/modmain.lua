@@ -392,7 +392,7 @@ local function roleChange(actor,p,op)
     return true
 end
 
-AddModRPCHandler(ns,"panel",function(p,op,id,version,...)
+AddModRPCHandler(ns,"panel",function(p,op,id,version)
     if not p or not p.userid or p._despawning then return end
     local now=G.GetTime()
     if op=="read" then
@@ -403,7 +403,7 @@ AddModRPCHandler(ns,"panel",function(p,op,id,version,...)
     if p._pss_edit and now<p._pss_edit then return end
     p._pss_edit=now+.2
     local v=find(id)
-    if op=="save" and policy.configure(p,version,...) then
+    if op=="save" and policy.configure(p,version,id) then
         for _,player in G.ipairs(G.AllPlayers) do
             local s=sessions[player]
             if s then

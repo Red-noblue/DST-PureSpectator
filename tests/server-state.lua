@@ -170,7 +170,8 @@ local function act(actor,...)
 end
 local function version() return PSSPolicy.version() end
 local function save(actor,v,access,roam,limit,speed)
-    edit(actor,"save","",v,access,roam,true,true,speed or 10,limit,false)
+    local token=PSSPolicy.pack({access=access,roam=roam,ocean=true,jump=true,speed=speed or 10,limit=limit,notify=false})
+    edit(actor,"save",token,v)
 end
 local other=player("other",90)
 AllPlayers={host,guest,other}
@@ -206,6 +207,8 @@ host.dead=false
 edit(guest,"revoke","other",version())
 assert(not other.update and other.x==90)
 local old=version()
+edit(host,"save","ZZZZZZZ",old)
+assert(version()==old)
 save(guest,old,"all",true,1)
 save(host,old,"all",true,1,99)
 assert(version()==old)

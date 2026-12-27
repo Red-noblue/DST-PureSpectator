@@ -56,7 +56,7 @@ local function ask(title,body,accept)
 end
 
 local tabs={"我的观战","观战管理","权限管理","服务器设置"}
-local fields={"access","roam","ocean","jump","speed","limit","notify"}
+local fields=PSSPolicy.fields
 local titles={"观战准入","自由移动","海上观战","传送至目标","移动速度","观战人数上限","通知被观战者"}
 local values={all="所有玩家",grant="授权玩家",admin="管理员",[true]="开启",[false]="关闭",[0]="不限制"}
 local roles={[2]="原生管理员",[1]="观战管理员",temp="临时授权",long="长期授权",none="未授权"}
@@ -272,8 +272,7 @@ function Panel:Settings()
             local version=self.base
             ask("保存当前分片设置","失去资格的玩家将退出观战。",function()
                 self.saving=true
-                send("panel","save","",version,draft.access,draft.roam,draft.ocean,
-                    draft.jump,draft.speed,draft.limit,draft.notify)
+                send("panel","save",PSSPolicy.pack(draft),version)
             end)
         end)
     end
@@ -317,7 +316,7 @@ local function extend(board)
     if not board.pssOpen then
         board.pssOpen=button(board.root,"观战面板",-327,151,137,function()
             board:Close()
-            G.ThePlayer:DoTaskInTime(0,open)
+            open()
         end,38)
     end
     for _,row in G.ipairs(board.player_widgets or {}) do

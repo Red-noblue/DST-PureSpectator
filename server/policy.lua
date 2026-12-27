@@ -75,16 +75,30 @@ local function change(actor,p,op)
     revision = revision+1
     return true
 end
-local function configure(actor,version,access,roam,ocean,jump,speed,limit,notify)
-    if rank(actor)~=2 or version~=revision then return false end
-    local draft={access=access,roam=roam,ocean=ocean,jump=jump,speed=speed,limit=limit,notify=notify}
-    for k in G.pairs(defaults) do
-        if not valid(k,draft[k]) then return false end
+-- One bounded ASCII token per settings form, independent of RPC vararg limits.
+local fields={"access","roam","ocean","jump","speed","limit","notify"}
+local function pack(draft)
+    local chars={}
+    for i,key in G.ipairs(fields) do
+        for j,v in G.ipairs(choices[key]) do
+            if draft[key]==v then chars[i]=G.string.char(64+j) break end
+        end
+        if not chars[i] then return "" end
+    end
+    return G.table.concat(chars)
+end
+local function configure(actor,version,token)
+    if rank(actor)~=2 or version~=revision or G.type(token)~="string" or #token~=#fields then return false end
+    local draft={}
+    for i,key in G.ipairs(fields) do
+        local v=choices[key][G.string.byte(token,i)-64]
+        if v==nil then return false end
+        draft[key]=v
     end
     for k,v in G.pairs(draft) do rules[k]=v end
     revision = revision+1
     return true
 end
-PSSPolicy = {rank=rank, can=can, grant=grant, change=change, configure=configure,
+PSSPolicy = {fields=fields,pack=pack,rank=rank, can=can, grant=grant, change=change, configure=configure,
     rules=rules, defaults=defaults, choices=choices, version=function() return revision end,
     forget=function(p) temporary[p]=nil end}
