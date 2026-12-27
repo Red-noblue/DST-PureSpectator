@@ -245,3 +245,37 @@ AllPlayers={other}
 act(other,"free") other:update() assert(other.update)
 act(other,"exit") assert(not other.update and other.x==90)
 print("PASS 0.6 roles, snapshots, settings, limits, stale writes, session identity, solo free mode, jumps")
+
+AllPlayers={other,host}
+local function sink()
+    act(other,"watch","host")
+    assert(other.update)
+    host.sg.HasStateTag=function(_,tag) return tag=="drowning" end
+    host.entity.IsVisible=no
+    other:update()
+    assert(other.update,"sink_fast must not end an existing follow")
+end
+local function surface()
+    host.entity.IsVisible=yes
+    host.sg.HasStateTag=no
+end
+sink()
+now=now+4 host.x=85 other:update()
+assert(other.update)
+surface() other:update()
+assert(other.x==85)
+host.entity.IsVisible=no other:update()
+assert(not other.update and other.x==90)
+host.sg.HasStateTag=yes
+act(other,"watch","host") assert(not other.update)
+surface()
+sink() now=now+7 other:update()
+assert(not other.update and other.x==90)
+surface()
+sink() host.dead=true other:update()
+assert(not other.update)
+host.dead=false surface()
+sink() m.IsPointInCharlieBossArena=yes other:update()
+assert(not other.update)
+m.IsPointInCharlieBossArena=no surface()
+print("PASS drowning transition, resurfacing, invisibility, timeout, death and arena restrictions")
