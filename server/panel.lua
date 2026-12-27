@@ -1,0 +1,427 @@
+local G, ns = GLOBAL, "PureSpectatorServer"
+local panel, bar, collapsed, active, mode, target, allowRoam, allowJump
+local open
+AddUserCommand("obpanel",{
+    prettyname="观战面板",desc="打开当前分片观战面板",permission=G.COMMAND_PERMISSION.USER,
+    slash=true,servermenu=false,usermenu=false,params={},
+    localfn=function() if open then open() end end,
+})
+local function send(method,...)
+    SendModRPCToServer(GetModRPC(ns,method),...)
+end
+AddClientModRPCHandler(ns,"panel",function(payload)
+    if panel then panel:Receive(G.json.decode(payload)) end
+end)
+if G.TheNet:IsDedicated() then return end
+
+local Widget = G.require("widgets/widget")
+local Screen = G.require("widgets/screen")
+local Text = G.require("widgets/text")
+local Badge = G.require("widgets/playerbadge")
+local T = G.require("widgets/redux/templates")
+local Popup = G.require("screens/redux/popupdialog")
+local gold={1,.82,.37,1}
+local function add(root,w,x,y)
+    root:AddChild(w)
+    w:SetPosition(x,y)
+    return w
+end
+local function label(root,str,x,y,size,width,colour)
+    local w=add(root,Text(G.UIFONT,size,str),x,y)
+    if colour then w:SetColour(G.unpack(colour)) end
+    if width then w:SetTruncatedString(str,width,nil,true) end
+    return w
+end
+local function button(root,str,x,y,width,fn,height,icon)
+    return add(root,T.StandardButton(fn,str,{width,height or 48},icon),x,y)
+end
+local function client(id)
+    return id and id~="" and G.TheNet:GetClientTableForUser(id) or nil
+end
+local function name(id)
+    local v=client(id)
+    return v and v.name or "未知玩家"
+end
+local function badge(root,id,x,y,scale)
+    local v=client(id) or {}
+    local w=add(root,Badge(v.prefab or "",v.colour or {1,1,1,1},false,v.userflags or 0),x,y)
+    w:Set(v.prefab or "",v.colour or {1,1,1,1},false,v.userflags or 0,v.base_skin)
+    w:SetScale(scale)
+end
+local function ask(title,body,accept)
+    local popup
+    local function close() G.TheFrontEnd:PopScreen(popup) end
+    popup=Popup(title,body,{{text="确定",cb=function() close() accept() end},{text="取消",cb=close}})
+    G.TheFrontEnd:PushScreen(popup)
+end
+
+local tabs={"我的观战","观战管理","权限管理","服务器设置"}
+local fields={"access","roam","ocean","jump","speed","limit","notify"}
+local titles={"观战准入","自由移动","海上观战","传送至目标","移动速度","观战人数上限","通知被观战者"}
+local values={all="所有玩家",grant="授权玩家",admin="管理员",[true]="开启",[false]="关闭",[0]="不限制"}
+local roles={[2]="原生管理员",[1]="观战管理员",temp="临时授权",long="长期授权",none="未授权"}
+local function role(row)
+    return roles[row.rank] or roles[row.grant]
+end
+local function copy(t)
+    local r={}
+    for k,v in G.pairs(t) do r[k]=v end
+    return r
+end
+local Panel=G.Class(Screen,function(self)
+    Screen._ctor(self,"PureSpectatorPanel")
+    self:AddChild(T.BackgroundTint(.55))
+    self.root=self:AddChild(T.ScreenRoot())
+    local window=add(self.root,T.CurlyWindow(940,510,"观战面板"),0,-14)
+    window:SetScale(.94)
+    self.body=add(self.root,Widget("PSSBody"),0,0)
+    self.page,self.offset,self.refresh=1,0,2
+    self.closeButton=button(self.root,"×",409,197,48,function() self:Close() end)
+    self.default_focus=self.closeButton
+    label(self.body,"正在获取当前分片的名单…",0,0,26)
+end)
+function Panel:Close()
+    if G.TheFrontEnd:GetActiveScreen()==self then G.TheFrontEnd:PopScreen(self) end
+end
+function Panel:OnDestroy()
+    if panel==self then panel=nil end
+    Screen.OnDestroy(self)
+end
+function Panel:OnControl(control,down)
+    if Screen.OnControl(self,control,down) then return true end
+    if control==G.CONTROL_CANCEL or control==G.CONTROL_PAUSE then
+        if not down then self:Close() end
+        return true
+    end
+    return false
+end
+function Panel:OnUpdate(dt)
+    self.refresh=self.refresh-dt
+    if self.refresh<=0 and G.TheFrontEnd:GetActiveScreen()==self then
+        self.refresh=2
+        send("panel","read")
+    end
+    if self.clocks then
+        for _,c in G.ipairs(self.clocks) do
+            local t=G.math.floor(G.GetTime()-c.start)
+            if t~=c.last then
+                c.last=t
+                c.text:SetString(G.string.format("%02d:%02d",G.math.floor(t/60),t%60))
+            end
+        end
+    end
+    return true
+end
+function Panel:Receive(data)
+    local old=self.data
+    local changed=not old or old.version~=data.version or old.rank~=data.rank
+        or old.active~=data.active or old.can~=data.can or #old.rows~=#data.rows
+    for i,r in G.ipairs(data.rows) do
+        local o=old and old.rows[i]
+        if not o or o.id~=r.id or o.available~=r.available or o.serial~=r.serial
+            or o.target~=r.target or o.free~=r.free or o.rank~=r.rank or o.grant~=r.grant then changed=true end
+    end
+    self.data=data
+    if not changed and not self.saving then return end
+    if self.saving or data.rank<2 then self.draft=nil end
+    self.saving=nil
+    if self.page>(data.rank==2 and 4 or data.rank==1 and 3 or 1) then self.page=1 end
+    self:Draw()
+end
+function Panel:Act(op,id)
+    self:Close()
+    send("request",op,id or "")
+end
+function Panel:Pages(list,size)
+    local n=#list
+    self.offset=G.math.min(self.offset,G.math.floor(G.math.max(0,n-1)/size)*size)
+    for _,step in G.ipairs({-1,1}) do
+        local nextIndex=self.offset+step*size
+        if nextIndex>=0 and nextIndex<n then
+            button(self.body,step<0 and "<" or ">",step*395,-211,48,function()
+                self.offset=nextIndex
+                self.selected=nil
+                self:Draw()
+            end,38)
+        end
+    end
+    return self.offset+1,G.math.min(n,self.offset+size)
+end
+function Panel:Personal()
+    local b,d=self.body,self.data
+    local list={}
+    for _,r in G.ipairs(d.rows) do
+        if r.available then list[#list+1]=r end
+    end
+    local status=not d.can and "尚无观战权限" or not d.active and "未观战"
+        or mode=="free" and "自由移动" or "跟随中 · "..name(target)
+    label(b,status,0,105,26,620,gold)
+    local first,last=self:Pages(list,3)
+    if #list==0 then label(b,"本分片暂无可跟随的玩家",0,5,25) end
+    for i=first,last do
+        local id=list[i].id
+        local x=(i-(first+last)/2)*258
+        badge(b,id,x,16,1.85)
+        label(b,name(id),x,-58,26,218)
+        if d.can then
+            button(b,"跟随",x,-106,168,function() self:Act("watch",id) end)
+        end
+    end
+    if d.can and d.rules.roam and not (d.active and mode=="free") then
+        button(b,"自由观战",d.active and -125 or 0,-188,210,function() self:Act("free") end)
+    end
+    if d.active then button(b,"退出观战",125,-188,210,function() self:Act("exit") end) end
+end
+function Panel:Sessions()
+    local list={}
+    for _,r in G.ipairs(self.data.rows) do if r.serial then list[#list+1]=r end end
+    local b=self.body
+    label(b,"观战中 "..#list.." 人   ·   结束观战不会撤销权限",0,108,24,660,gold)
+    if #list==0 then label(b,"暂无玩家观战",0,0,26) end
+    local first,last=self:Pages(list,5)
+    for i=first,last do
+        local r=list[i]
+        local y=54-(i-first)*56
+        badge(b,r.id,-361,y,.65)
+        label(b,name(r.id),-233,y,23,180)
+        label(b,r.free and "自由移动" or "跟随 "..name(r.target),-25,y,23,210)
+        self.clocks[#self.clocks+1]={start=G.GetTime()-r.elapsed,text=label(b,"",152,y,22)}
+        if self.data.rank>r.rank then
+            button(b,"结束观战",300,y,158,function()
+                ask("结束观战",name(r.id).." 将返回原位，保留观战权限。",function()
+                    send("panel","stop",r.id,r.serial)
+                end)
+            end,42)
+        end
+    end
+end
+function Panel:Permissions()
+    local b,d=self.body,self.data
+    local first,last=self:Pages(d.rows,5)
+    local selected
+    for i=first,last do
+        local r=d.rows[i]
+        local y=86-(i-first)*61
+        if self.selected==r.id then selected=r end
+        badge(b,r.id,-380,y,.67)
+        local btn=button(b,"",-242,y,202,function() self.selected=r.id self:Draw() end,46)
+        btn.text:SetTruncatedString(name(r.id),174,24,true)
+        btn:SetHoverText(name(r.id))
+        label(b,role(r),-69,y,21,126,self.selected==r.id and gold or nil)
+    end
+    if not selected then label(b,"选择左侧玩家",210,0,26) return end
+    local r=selected
+    label(b,name(r.id),210,99,27,340,gold)
+    label(b,role(r),210,62,22)
+    if d.rank<=r.rank then label(b,"不可管理此身份",210,-10,22) return end
+    local function change(op,title,x,y,w,body)
+        button(b,title,x,y,w,function()
+            local function apply() send("panel",op,r.id,d.version) end
+            if body then ask(title,name(r.id).." · "..body,apply) else apply() end
+        end,46)
+    end
+    if r.rank==0 and d.rules.access=="grant" then
+        if r.grant=="none" then
+            change("temp","临时授权",117,12,166)
+            label(b,"离线或换分片失效",117,-24,18)
+        end
+        if r.grant~="long" then
+            change("long","长期授权",301,12,166,"授权保留至撤销")
+        end
+        if r.grant~="none" then
+            change("revoke","撤销授权",210,-58,204,"同时结束当前观战")
+        end
+    elseif r.rank==0 then label(b,"当前准入 · "..values[d.rules.access],210,0,22) end
+    if d.rank==2 then
+        change(r.rank==1 and "demote" or "promote",r.rank==1 and "解除任命" or "任命观战管理员",
+            210,-133,290,"仅变更本分片观战管理权限")
+    end
+end
+function Panel:Settings()
+    local b,d=self.body,self.data
+    if not self.draft then
+        self.draft,self.base=copy(d.rules),d.version
+    end
+    local draft=self.draft
+    for i,key in G.ipairs(fields) do
+        local y=108-(i-1)*41
+        label(b,titles[i],-182,y,23)
+        local value=label(b,values[draft[key]] or G.tostring(draft[key]),155,y,23,210,gold)
+        local opts=PSSPolicy.choices[key]
+        local function cycle(step)
+            for j,v in G.ipairs(opts) do
+                if v==draft[key] then
+                    draft[key]=opts[(j-1+step)%#opts+1]
+                    value:SetString(values[draft[key]] or G.tostring(draft[key]))
+                    return
+                end
+            end
+        end
+        button(b,"<",10,y,46,function() cycle(-1) end,36)
+        button(b,">",300,y,46,function() cycle(1) end,36)
+    end
+    if self.base~=d.version then
+        label(b,"权限或设置已变化", -140,-195,22,270,gold)
+        button(b,"重新载入",140,-195,196,function() self.draft=nil self:Draw() end)
+    else
+        button(b,"恢复开服设置",-140,-195,220,function()
+            self.draft=copy(PSSPolicy.defaults)
+            self:Draw()
+        end)
+        button(b,"保存设置",140,-195,220,function()
+            local version=self.base
+            ask("保存当前分片设置","失去资格的玩家将退出观战。",function()
+                self.saving=true
+                send("panel","save","",version,draft.access,draft.roam,draft.ocean,
+                    draft.jump,draft.speed,draft.limit,draft.notify)
+            end)
+        end)
+    end
+end
+local pages={Panel.Personal,Panel.Sessions,Panel.Permissions,Panel.Settings}
+function Panel:Draw()
+    local d,b=self.data,self.body
+    b:KillAllChildren()
+    self.clocks={}
+    local n=d.rank==2 and 4 or d.rank==1 and 3 or 1
+    for i=1,n do
+        local btn=button(b,tabs[i],(i-(n+1)/2)*192,164,178,function()
+            self.page,self.offset,self.selected=i,0,nil
+            self:Draw()
+        end)
+        if self.page==i then btn:Select() end
+    end
+    label(b,d.cave and "洞穴分片" or "地表分片",-355,207,20,116,gold)
+    pages[self.page](self)
+end
+open=function()
+    if not panel and G.ThePlayer and G.ThePlayer.HUD and G.TheFrontEnd:GetActiveScreen()==G.ThePlayer.HUD then
+        panel=Panel()
+        G.TheFrontEnd:PushScreen(panel)
+        send("panel","read")
+    end
+end
+
+-- The scoreboard reuses six rows. Resolve the current occupant again on release.
+local function updateEye(row)
+    if not row.pssWatch then return end
+    if row.userid and row.userid~="" and row.userid~=G.ThePlayer.userid
+        and not (row.ishost and not G.TheNet:GetServerIsClientHosted()) then
+        row.pssWatch:Show()
+    else
+        row.pssWatch:Hide()
+    end
+end
+local function extend(board)
+    if not board.root then return end
+    if not board.pssOpen then
+        board.pssOpen=button(board.root,"观战面板",-327,151,137,function()
+            board:Close()
+            G.ThePlayer:DoTaskInTime(0,open)
+        end,38)
+    end
+    for _,row in G.ipairs(board.player_widgets or {}) do
+        local align=row.name and row.name._align
+        if align and align.x==-286 and align.maxwidth==215 then
+            align.maxwidth=162
+            if row.displayName then
+                row.name:SetTruncatedString(row.displayName,162,align.maxchars,true)
+                local width=row.name:GetRegionSize()
+                row.name:SetPosition(align.x+width*.5,0)
+            end
+        end
+        if align and align.x==-286 and align.maxwidth<=162 and not row.pssWatch then
+            local pressed
+            local watch=button(row,"",-94,2,39,function()
+                if pressed and row.userid==pressed and row:IsVisible() and pressed~=G.ThePlayer.userid then
+                    board:Close()
+                    send("request","watch",pressed)
+                end
+            end,36,{"images/profileflair.xml","profileflair_tallbird_eye.tex"})
+            if watch.icon then watch.icon:ScaleToSize(28,28) end
+            watch:SetOnDown(function() pressed=row.userid end)
+            watch:SetHoverText("跟随观战")
+            row.pssWatch=watch
+        end
+        updateEye(row)
+    end
+end
+AddClassPostConstruct("screens/playerstatusscreen",function(board)
+    local init=board.DoInit
+    board.DoInit=function(self,...)
+        init(self,...)
+        extend(self)
+        local list=self.scroll_list
+        if list and list.updatefn and not list.pssWrapped then
+            local update=list.updatefn
+            list.pssWrapped=true
+            list.updatefn=function(row,...)
+                update(row,...)
+                updateEye(row)
+            end
+        end
+    end
+end)
+
+local function drawBar()
+    if not bar then return end
+    bar:KillAllChildren()
+    local function act(op,id) send("request",op,id or "") end
+    if collapsed then
+        button(bar,"展开观战",0,0,124,function() collapsed=false drawBar() end,38)
+        return
+    end
+    local title=mode=="free" and (target=="" and "自由观战" or "自由 · "..name(target)) or "跟随 · "..name(target)
+    button(bar,"<",-172,0,43,function() act(-1) end,39)
+    local center=button(bar,"",0,0,286,open,40)
+    center.text:SetTruncatedString(title,253,22,true)
+    center:SetHoverText("打开观战面板")
+    button(bar,">",172,0,43,function() act(1) end,39)
+    button(bar,"–",220,0,40,function() collapsed=true drawBar() end,36)
+    local actions={}
+    if mode=="free" and target~="" then
+        actions[#actions+1]={"恢复跟随",function() act(2) end}
+        if allowJump then actions[#actions+1]={"传送至目标",function() act("jump",target) end} end
+    elseif mode=="follow" and allowRoam then
+        actions[#actions+1]={"自由移动",function() act("free") end}
+    end
+    actions[#actions+1]={"退出观战",function() act("exit") end}
+    for i,a in G.ipairs(actions) do button(bar,a[1],(i-(#actions+1)/2)*143,-42,138,a[2],38) end
+end
+local function attach()
+    if bar and not bar.inst:IsValid() then bar=nil end
+    local hud=G.ThePlayer and G.ThePlayer.HUD
+    local root=hud and hud.controls and hud.controls.top_root
+    if not active or not root then return end
+    if bar and bar.parent~=root then bar:Kill() bar=nil end
+    if not bar then
+        bar=add(root,Widget("PureSpectatorBar"),0,-33)
+        local widget=bar
+        bar.inst:DoPeriodicTask(.15,function()
+            if bar~=widget then return end
+            if G.TheFrontEnd:GetActiveScreen()==hud and not hud:HasInputFocus() then
+                bar:Show()
+            else
+                bar:Hide()
+            end
+        end)
+    end
+    drawBar()
+end
+PSSView={state=function(id,roam,jump)
+    active=id~="" and G.ThePlayer or nil
+    mode=G.string.sub(id,1,1)=="@" and "free" or "follow"
+    target=mode=="free" and G.string.sub(id,2) or id
+    allowRoam,allowJump=roam,jump
+    if not active then
+        if bar and bar.inst:IsValid() then bar:Kill() end
+        bar,collapsed=nil,false
+    else
+        attach()
+    end
+end}
+AddClassPostConstruct("screens/playerhud",function(hud)
+    hud.inst:DoTaskInTime(0,function()
+        if active and active~=G.ThePlayer then PSSView.state("") else attach() end
+    end)
+end)

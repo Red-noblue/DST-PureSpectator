@@ -1,0 +1,90 @@
+-- Per-world settings. Only explicit overrides are written into the save.
+local G = GLOBAL
+local access = GetModConfigData("admins")
+local speed = GetModConfigData("speed")
+local defaults = {
+    access = access == false and "all" or access == true and "admin" or "grant",
+    speed = (speed == 6 or speed == 15) and speed or 10,
+    roam = true, ocean = true, jump = true, limit = 0, notify = false,
+}
+local choices = {
+    access={"grant","all","admin"}, speed={6,10,15}, limit={0,1,2,3,4,5,6,8,10,12,16,32},
+    roam={true,false}, ocean={true,false}, jump={true,false}, notify={false,true},
+}
+local function valid(k,v)
+    for _,option in G.ipairs(choices[k] or {}) do
+        if v == option then return true end
+    end
+    return false
+end
+local rules, permanent, managers, temporary = {}, {}, {}, {}
+local revision = 0
+local function load(data)
+    permanent, managers, temporary = data.permanent or {}, data.managers or {}, {}
+    for k,v in G.pairs(defaults) do
+        rules[k] = v
+        if data.rules and valid(k,data.rules[k]) then rules[k] = data.rules[k] end
+    end
+    revision = 0
+end
+load({})
+AddPrefabPostInit("world", function(world)
+    if not world.ismastersim then return end
+    load({})
+    local save, restore = world.OnSave, world.OnLoad
+    world.OnSave = function(w,data,...)
+        local overrides = {}
+        for k,v in G.pairs(rules) do
+            if v ~= defaults[k] then overrides[k] = v end
+        end
+        data.purespectator06 = {rules=overrides,permanent=permanent,managers=managers}
+        if save then return save(w,data,...) end
+    end
+    world.OnLoad = function(w,data,...)
+        load(data and data.purespectator06 or {})
+        if restore then return restore(w,data,...) end
+    end
+end)
+
+local function rank(p)
+    local user = G.TheNet and G.TheNet:GetClientTableForUser(p.userid)
+    if user and user.admin then return 2 end
+    return managers[p.userid] and 1 or 0
+end
+local function grant(p)
+    if permanent[p.userid] then return "long" end
+    if temporary[p] == p.userid then return "temp" end
+    return "none"
+end
+local function can(p)
+    return rules.access=="all" or rank(p)>0 or (rules.access=="grant" and grant(p)~="none")
+end
+local function change(actor,p,op)
+    local a,b = rank(actor),rank(p)
+    if a<=b or actor.userid==p.userid then return false end
+    if op=="promote" or op=="demote" then
+        if a~=2 or (op=="promote")~=(b==0) then return false end
+        managers[p.userid] = op=="promote" or nil
+    elseif rules.access=="grant" and b==0 then
+        if op~="temp" and op~="long" and op~="revoke" then return false end
+        permanent[p.userid] = op=="long" or nil
+        temporary[p] = op=="temp" and p.userid or nil
+    else
+        return false
+    end
+    revision = revision+1
+    return true
+end
+local function configure(actor,version,access,roam,ocean,jump,speed,limit,notify)
+    if rank(actor)~=2 or version~=revision then return false end
+    local draft={access=access,roam=roam,ocean=ocean,jump=jump,speed=speed,limit=limit,notify=notify}
+    for k in G.pairs(defaults) do
+        if not valid(k,draft[k]) then return false end
+    end
+    for k,v in G.pairs(draft) do rules[k]=v end
+    revision = revision+1
+    return true
+end
+PSSPolicy = {rank=rank, can=can, grant=grant, change=change, configure=configure,
+    rules=rules, defaults=defaults, choices=choices, version=function() return revision end,
+    forget=function(p) temporary[p]=nil end}

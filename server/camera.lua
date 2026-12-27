@@ -25,22 +25,23 @@ local function reset()
     owner,focus,target,timer = nil,nil,nil,nil
 end
 
-AddClientModRPCHandler(ns,"state",function(id,msg)
+AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump)
     reset()
-    if G.ChatHistory then G.ChatHistory:OnSystemMessage("[观战] "..msg) end
+    local free = G.string.sub(id,1,1)=="@"
+    if PSSView then PSSView.state(id,roam,jump) end
+    if msg~="" and G.ChatHistory then G.ChatHistory:OnSystemMessage("[观战] "..msg) end
     if id == "" or not G.ThePlayer then return end
     owner = G.ThePlayer
     -- Arrival of the control message can precede replication of the target.
-    local free = false
+    waitRelease=true
     timer = owner:DoPeriodicTask(2*G.FRAMES,function()
         if owner ~= G.ThePlayer then reset() return end
         local dx,dz = direction()
-        if dx then
+        if dx and roam~=false then
             if not free then
                 free = true
                 if focus and focus.inst:IsValid() then focus:StopFocusSource(owner,ns) end
                 focus,target = nil,nil
-                if G.ChatHistory then G.ChatHistory:OnSystemMessage("[观战] 自由移动 · Shift+空格回到目标") end
             end
             SendModRPCToServer(GetModRPC(ns,"move"),dx,dz)
         end

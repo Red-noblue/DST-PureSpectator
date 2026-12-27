@@ -3,15 +3,16 @@ local actions={}
 COMMAND_PERMISSION={ADMIN=3}
 function AddUserCommand(k,v) actions[k]=v end
 function AddClientModRPCHandler() end
-local request,init,state
+local request,init,state,panel,worldInit
 local config={admins=false}
 function GetModConfigData(k) return config[k] end
 local move,now=nil,1
-function AddModRPCHandler(_,k,fn) if k=="move" then move=fn else request=fn end end
+function AddModRPCHandler(_,k,fn) if k=="move" then move=fn elseif k=="panel" then panel=fn else request=fn end end
 function AddPlayerPostInit(fn) init=fn end
 function GetClientModRPC() return 1 end
 function SendModRPCToClient(_,who,id) state=id end
-function modimport() end
+function modimport(file) if file=="policy.lua" then dofile("server/"..file) end end
+function AddPrefabPostInit(name,fn) assert(name=="world") worldInit=fn end
 function GetTime() return now end
 function IsEntityDeadOrGhost(p) return p.dead end
 local function yes() return true end
@@ -153,3 +154,88 @@ actions.oballow.serverfn(who,host)
 guest:OnDespawn()
 ask() assert(not guest.update)
 print("PASS player menu, server permissions, revoke and session expiry")
+-- Whole-world settings, session identities and role transitions.
+local world={ismastersim=true}
+worldInit(world)
+TheWorld.HasTag=no
+local snapshot
+json={encode=function(data) snapshot=data return "ok" end}
+local function edit(actor,...)
+    now=now+1
+    panel(actor,...)
+end
+local function act(actor,...)
+    now=now+1
+    request(actor,...)
+end
+local function version() return PSSPolicy.version() end
+local function save(actor,v,access,roam,limit,speed)
+    edit(actor,"save","",v,access,roam,true,true,speed or 10,limit,false)
+end
+local other=player("other",90)
+AllPlayers={host,guest,other}
+edit(guest,"read")
+assert(not snapshot.can and snapshot.rank==0 and snapshot.rows[1].rank==nil)
+edit(guest,"promote","other",version())
+assert(PSSPolicy.rank(other)==0)
+edit(host,"promote","guest",version())
+assert(PSSPolicy.rank(guest)==1)
+edit(guest,"promote","other",version())
+assert(PSSPolicy.rank(other)==0)
+edit(guest,"long","other",version())
+assert(PSSPolicy.grant(other)=="long")
+act(other,"watch","host")
+assert(other.update and other.x==20)
+edit(guest,"read")
+local serial
+for _,row in ipairs(snapshot.rows) do if row.id=="other" then serial=row.serial end end
+assert(serial)
+edit(guest,"stop","other",serial)
+assert(not other.update and other.x==90 and PSSPolicy.can(other))
+act(other,"free")
+edit(guest,"stop","other",serial)
+assert(other.update and other.x==90)
+act(other,"jump","host")
+assert(other.x==20)
+host.x=45 other:update() assert(other.x==20)
+act(other,2) assert(other.x==45)
+act(other,"free")
+host.dead=true now=now+1 other:update()
+assert(other.update and other.x==45)
+host.dead=false
+edit(guest,"revoke","other",version())
+assert(not other.update and other.x==90)
+local old=version()
+save(guest,old,"all",true,1)
+save(host,old,"all",true,1,99)
+assert(version()==old)
+save(host,old,"all",true,1)
+save(host,old,"admin",false,0)
+assert(PSSPolicy.rules.access=="all")
+act(other,"free")
+act(guest,"free")
+assert(other.update and not guest.update)
+save(host,version(),"all",false,0)
+assert(not other.update)
+act(other,"free") assert(not other.update)
+act(other,"watch","other") assert(not other.update)
+act(other,"watch","bad") assert(not other.update)
+act(other,"watch","host") assert(other.update)
+move(other,1,0) assert(other.x==host.x)
+save(host,version(),"grant",true,0)
+assert(not other.update)
+edit(guest,"long","other",version())
+local data={}
+world:OnSave(data)
+local savedManagers={}
+for id,v in pairs(data.purespectator06.managers) do savedManagers[id]=v end
+data.purespectator06.managers=savedManagers
+edit(host,"demote","guest",version())
+assert(PSSPolicy.rank(guest)==0)
+assert(not PSSPolicy.can(guest))
+world:OnLoad(data)
+assert(PSSPolicy.rank(guest)==1 and PSSPolicy.grant(other)=="long")
+AllPlayers={other}
+act(other,"free") other:update() assert(other.update)
+act(other,"exit") assert(not other.update and other.x==90)
+print("PASS 0.6 roles, snapshots, settings, limits, stale writes, session identity, solo free mode, jumps")

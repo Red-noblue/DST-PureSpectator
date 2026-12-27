@@ -1,12 +1,20 @@
 local G = GLOBAL
 local ns = "PureSpectatorServer"
-local access = GetModConfigData("admins")
-local grants = {}
-local speed = GetModConfigData("speed")
-if speed ~= 6 and speed ~= 15 then speed = 10 end
+modimport("policy.lua")
+local policy = PSSPolicy
+local rules = policy.rules
+local serial = 0
 local sessions = {}
 local function reply(p, id, msg)
-    SendModRPCToClient(GetClientModRPC(ns, "state"), p.userid, id or "", msg)
+    SendModRPCToClient(GetClientModRPC(ns, "state"), p.userid, id or "", msg, rules.roam, rules.jump)
+end
+
+-- Separate feedback from camera state: notices must never reset a live view.
+AddClientModRPCHandler(ns,"notice",function(msg)
+    if G.ChatHistory then G.ChatHistory:OnSystemMessage("[观战] "..msg) end
+end)
+local function notice(p,msg)
+    SendModRPCToClient(GetClientModRPC(ns,"notice"),p.userid,msg)
 end
 
 local function alive(p)
@@ -23,7 +31,7 @@ end
 -- Hidden players still count in virtual rooms. Never enter one.
 local function allowed(x,z)
     local m = G.TheWorld.Map
-    return m:IsInMapBounds(x,0,z) and not m:GetVirtualRoomSetNameAtPoint(x,0,z)
+    return (rules.ocean or not m:IsOceanAtPoint(x,0,z)) and m:IsInMapBounds(x,0,z) and not m:GetVirtualRoomSetNameAtPoint(x,0,z)
         and not m:IsPointInCharlieBossArena(x,0,z)
         and not m:IsPointInWagPunkArenaAndBarrierIsUp(x,0,z) and not m:IsPointInAnyVault(x,0,z)
         and (m:IsPassableAtPoint(x,0,z) or m:IsOceanAtPoint(x,0,z))
@@ -138,6 +146,11 @@ local function isolate(p,s)
     end
 end
 
+local function sync(p,s,msg)
+    local id = s.target and s.target.userid or ""
+    reply(p,s.free and ("@"..id) or id,msg or "")
+end
+
 local function stop(p, msg)
     local s = sessions[p]
     if not s then return end
@@ -163,15 +176,19 @@ end
 -- server clock, so a burst of packets cannot accelerate the observer.
 AddModRPCHandler(ns,"move",function(p,dx,dz)
     local s = sessions[p]
-    if not s or G.type(dx) ~= "number" or G.type(dz) ~= "number" then return end
+    if not s or not rules.roam or G.type(dx) ~= "number" or G.type(dz) ~= "number" then return end
     local length = G.math.sqrt(dx*dx+dz*dz)
     if not (length > .001 and length <= 2) then return end
     local now = G.GetTime()
     local dt = G.math.min(.1, now - (s.lastmove or (now - .066)))
     if dt < .03 then return end
-    s.lastmove, s.free = now, true
+    s.lastmove = now
+    if not s.free then
+        s.free = true
+        sync(p,s,"自由移动")
+    end
     local x,_,z = p.Transform:GetWorldPosition()
-    local distance = speed * dt / length
+    local distance = rules.speed * dt / length
     x,z = x+dx*distance,z+dz*distance
     local map = G.TheWorld.Map
     if p.components.health:IsInvincible() and allowed(x,z)
@@ -183,19 +200,27 @@ end)
 local function follow(p)
     local s = sessions[p]
     if not s then return end
-    if not alive(p) or not p.components.health:IsInvincible() or not eligible(s.target) then
+    if not alive(p) or not p.components.health:IsInvincible() or (not s.free and not eligible(s.target)) then
         stop(p,"观战结束，已返回原位")
         return
     end
     if G.GetTime() >= s.scan then
         s.scan = G.GetTime()+.5
+        if not policy.can(p) or (s.free and not rules.roam) then
+            stop(p,"观战权限或规则已变更") return
+        end
+        if s.free and s.target and not eligible(s.target) then
+            s.target = nil
+            sync(p,s,"原目标不可用，继续自由观战")
+        end
         local reason = risk(p,false)
         if reason then stop(p,reason) return end
     end
     if s.free then
         local px,_,pz = p.Transform:GetWorldPosition()
         if not allowed(px,pz) then stop(p,"已离开可观战区域") return end
-        if not G.TheWorld.Map:GetPlatformAtPoint(px,pz) then return end
+        if G.TheWorld.Map:GetPlatformAtPoint(px,pz) then stop(p,"已离开自由观战区域") end
+        return
     end
     local x,z = position(s.target)
     p.Physics:Teleport(x,0,z)
@@ -212,7 +237,8 @@ end
 local function enter(p,t)
     local c = p.components
     local x,y,z = p.Transform:GetWorldPosition()
-    local s = {x=x,y=y,z=z,target=t,tags={},undo={},scan=G.GetTime()+.5,invincible=c.health.invincible,
+    serial = serial+1
+    local s = {x=x,y=y,z=z,target=t,free=t==nil,serial=serial,started=G.GetTime(),tags={},undo={},scan=G.GetTime()+.5,invincible=c.health.invincible,
         resume=c.hunger and not c.hunger:IsPaused()}
     sessions[p] = s
     c.playercontroller:Enable(false)
@@ -233,29 +259,37 @@ local function enter(p,t)
     s.task = p:DoPeriodicTask(.1,tick)
 end
 
-local function request(p,step)
-    if step == 2 then
-        local s = sessions[p]
-        if s and s.free then
-            s.free = false
-            follow(p)
-            if sessions[p] then reply(p,s.target.userid,"已恢复跟随 "..(s.target.name or s.target.userid)) end
-        end
-        return
+local function find(id)
+    if G.type(id)~="string" or id=="" then return end
+    for _,p in G.ipairs(G.AllPlayers) do
+        if p.userid==id and p:IsValid() and not p._despawning then return p end
     end
-    if step ~= 0 and step ~= 1 and step ~= -1 then return end
+end
+
+local function request(p,step,id)
     local s = sessions[p]
-    if s and step == 0 then stop(p,"已返回原位") return end
-    if not alive(p) or (not s and step ~= 0) then return end
+    if step=="exit" or (s and step==0) then return stop(p,"已返回原位") end
+    if not alive(p) then return end
+    if step==2 then
+        if not s or not s.free then return end
+        if not eligible(s.target) then return notice(p,"请先选择观战目标") end
+        step,id="watch",s.target.userid
+    end
+    if step~=0 and step~="watch" and step~="free" and step~="jump"
+        and not (s and (step==1 or step==-1)) then return end
+    if not policy.can(p) then
+        if s then stop(p) end
+        return reply(p,nil,"请联系管理员授予观战权限")
+    end
+    if step=="free" and not rules.roam then return notice(p,"未开放自由观战") end
+    if step=="jump" and (not s or not s.free or not rules.jump) then return end
     local now = G.GetTime()
     if p._pss_next and now < p._pss_next then return end
     p._pss_next = now + .25
-    if access ~= false and not (access=="grant" and grants[p]==p.userid) then
-        local user = G.TheNet:GetClientTableForUser(p.userid)
-        if not (user and user.admin) then
-            if s then stop(p) end
-            return reply(p,nil,access=="grant" and "请联系同分片管理员在 Tab 玩家列表授予观战" or "仅管理员可观战")
-        end
+    if not s and rules.limit>0 then
+        local n=0
+        for _ in G.pairs(sessions) do n=n+1 end
+        if n>=rules.limit then return notice(p,"观战人数已满") end
     end
     local c = p.components
     if not s and (not land(p) or not eligible(p) or p:HasTag("spawnprotection") or p:HasTag("busy")
@@ -268,18 +302,31 @@ local function request(p,step)
         local reason = risk(p,true)
         if reason then return reply(p,nil,reason) end
     end
-    local t = choose(p,s and s.target,step)
-    if not t then
-        if s then stop(p) end
-        return reply(p,nil,"同一分片没有可观战的玩家")
+    local t
+    if step=="free" then
+        if s then s.free=true else enter(p,nil) end
+        return sync(p,sessions[p],"自由观战")
+    elseif step=="watch" or step=="jump" then
+        t=find(id)
+        if t==p or not eligible(t) then return notice(p,"目标已离线或当前不可观战") end
+    else
+        t=choose(p,s and s.target,step)
     end
-    if s then s.target,s.free = t,false else enter(p,t) end
+    if not t then return notice(p,"同一分片没有可观战的玩家") end
+    if rules.notify and (not s or s.target~=t or s.free) then
+        notice(t,(p.name or p.userid).." 正在观战你")
+    end
+    if s then s.target,s.free=t,false else enter(p,t) end
     follow(p)
-    if sessions[p] then reply(p,t.userid,"正在观战 "..(t.name or t.userid).." · 移动键自由观察，Shift+空格跟随，Shift+↑ 退出") end
+    s=sessions[p]
+    if s then
+        s.free=step=="jump"
+        sync(p,s,(s.free and "已传送至 " or "正在跟随 ")..(t.name or t.userid))
+    end
 end
 
-AddModRPCHandler(ns,"request",function(p,step)
-    local ok,err = G.pcall(request,p,step)
+AddModRPCHandler(ns,"request",function(p,step,id)
+    local ok,err = G.pcall(request,p,step,id)
     if not ok then
         G.print("[PureSpectator] request failed",err)
         if p then stop(p,"观战异常，已退出") end
@@ -301,51 +348,94 @@ AddPlayerPostInit(function(p)
     end
     local despawn = p.OnDespawn
     p.OnDespawn = function(inst,...)
-        grants[inst] = nil
+        policy.forget(inst)
         stop(inst)
         return despawn(inst,...)
     end
     local function died(inst) stop(inst,"角色状态改变，已退出观战") end
     p:ListenForEvent("death",died)
     p:ListenForEvent("ms_becameghost",died)
-    p:ListenForEvent("onremove",function(inst) sessions[inst], grants[inst] = nil,nil end)
+    p:ListenForEvent("onremove",function(inst) sessions[inst] = nil policy.forget(inst) end)
 end)
 
--- Separate feedback from camera state: notices must never reset a live view.
-AddClientModRPCHandler(ns,"notice",function(msg)
-    if G.ChatHistory then G.ChatHistory:OnSystemMessage("[观战] "..msg) end
-end)
-local function notice(p,msg)
-    SendModRPCToClient(GetClientModRPC(ns,"notice"),p.userid,msg)
+local function snapshot(p)
+    local level = policy.rank(p)
+    local data = {rank=level, version=policy.version(), rules=rules, rows={},
+        can=policy.can(p), cave=G.TheWorld:HasTag("cave"), active=sessions[p]~=nil}
+    for _,v in G.ipairs(G.AllPlayers) do
+        if v.userid and v.userid~="" and v:IsValid() and not v._despawning then
+            local row = {id=v.userid,available=v~=p and eligible(v) or false}
+            if level>0 then
+                row.rank,row.grant = policy.rank(v),policy.grant(v)
+                local s=sessions[v]
+                if s then
+                    row.serial,row.free=s.serial,s.free
+                    row.elapsed=G.math.floor(G.GetTime()-s.started)
+                    row.target=s.target and s.target.userid
+                end
+            end
+            if level>0 or row.available then data.rows[#data.rows+1]=row end
+        end
+    end
+    G.table.sort(data.rows,function(a,b) return a.id<b.id end)
+    SendModRPCToClient(GetClientModRPC(ns,"panel"),p.userid,G.json.encode(data))
 end
 
-local function action(name,label,enable)
-    AddUserCommand(name,{
-        prettyname=label, desc=enable and "仅授予本次同分片在线期间的观战权限。" or "撤销后将立即结束该玩家的观战。",
-        permission=G.COMMAND_PERMISSION.ADMIN, usermenu=true, servermenu=false,
-        confirm=true, slash=true, vote=false, cantargetadmin=false, cantargetself=false,
-        params={"user"}, hasaccessfn=function() return access=="grant" end,
+local function roleChange(actor,p,op)
+    if not p or not policy.change(actor,p,op) then return false end
+    if sessions[p] and not policy.can(p) then
+        stop(p,"权限已撤销，已结束观战")
+    else
+        notice(p,"你的观战权限已更新")
+    end
+    notice(actor,"已更新权限 · "..(p.name or p.userid))
+    return true
+end
+
+AddModRPCHandler(ns,"panel",function(p,op,id,version,...)
+    if not p or not p.userid or p._despawning then return end
+    local now=G.GetTime()
+    if op=="read" then
+        if p._pss_read and now<p._pss_read then return end
+        p._pss_read=now+.2
+        return snapshot(p)
+    end
+    if p._pss_edit and now<p._pss_edit then return end
+    p._pss_edit=now+.2
+    local v=find(id)
+    if op=="save" and policy.configure(p,version,...) then
+        for _,player in G.ipairs(G.AllPlayers) do
+            local s=sessions[player]
+            if s then
+                tick(player)
+                if sessions[player] then sync(player,s) end
+            end
+        end
+        notice(p,"已保存当前分片的观战设置")
+    elseif op=="stop" and v and v~=p and policy.rank(p)>policy.rank(v)
+        and sessions[v] and sessions[v].serial==version then
+        stop(v,"管理员已结束本次观战，权限保留")
+    elseif not (version==policy.version() and roleChange(p,v,op)) then
+        notice(p,"操作未生效，请核对权限、玩家和最新设置")
+    end
+    snapshot(p)
+end)
+
+for _,entry in G.ipairs({{"oballow","授予观战 / Grant","temp"},{"obdeny","撤销观战 / Revoke","revoke"}}) do
+    local op=entry[3]
+    AddUserCommand(entry[1],{
+        prettyname=entry[2],desc=op=="temp" and "仅授权至离线或换分片，不替换长期授权。" or "撤销观战授权并结束观战。",
+        permission=G.COMMAND_PERMISSION.ADMIN,usermenu=true,servermenu=false,
+        confirm=true,slash=true,vote=false,cantargetadmin=false,cantargetself=false,
+        params={"user"},hasaccessfn=function() return rules.access=="grant" end,
         serverfn=function(params,caller)
-            if access~="grant" or not caller or not caller.userid then return end
-            local admin=G.TheNet:GetClientTableForUser(caller.userid)
-            if not (admin and admin.admin) then return end
+            if not caller or policy.rank(caller)~=2 then return end
             local p=G.UserToPlayer(params.user)
-            if not p or not p:IsValid() or p._despawning or not p.userid or p.userid=="" then
-                return notice(caller,"请选取当前分片内的在线玩家")
-            end
-            local user=G.TheNet:GetClientTableForUser(p.userid)
-            if not user or user.admin or p.userid==caller.userid then return end
-            grants[p]=enable and p.userid or nil
-            if not enable and sessions[p] then
-                stop(p,"权限已撤销，已结束观战")
-            else
-                notice(p,enable and "已获准观战，按 Shift+↑ 开始" or "观战权限已撤销")
-            end
-            notice(caller,label.." · "..(p.name or p.userid))
+            if not p or p._despawning or not p:IsValid() then return end
+            if p and op=="temp" and policy.grant(p)=="long" then return end
+            roleChange(caller,p,op)
         end,
     })
 end
-action("oballow","授予观战 / Grant",true)
-action("obdeny","撤销观战 / Revoke",false)
-
 modimport("camera.lua")
+modimport("panel.lua")

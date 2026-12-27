@@ -12,6 +12,7 @@ Run from the repository root. These tests use simulated game objects.
 luac5.1 -p server/*.lua
 lua5.1 tests/server-state.lua
 lua5.1 tests/server-camera.lua
+lua5.1 tests/server-panel.lua
 ```
 
 Windows users can use Lua 5.1's lua.exe and check each file separately with luac.exe. No Steam account is needed for these tests.

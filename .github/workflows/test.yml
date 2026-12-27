@@ -14,3 +14,4 @@ jobs:
       - run: luac5.1 -p server/*.lua
       - run: lua5.1 tests/server-state.lua
       - run: lua5.1 tests/server-camera.lua
+      - run: lua5.1 tests/server-panel.lua

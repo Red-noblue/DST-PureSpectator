@@ -1,5 +1,11 @@
 # Changelog · 更新记录
 
+## 0.6.0 — Unreleased · 尚未发布
+
+- Tab shortcut, spectator panel and collapsible HUD. 玩家列表快捷入口、分栏面板和可收起的观战条。
+- Direct targeting, solo roaming and one-time jumps. 指定目标、独立自由观战与单次传送。
+- Shard-local roles, persistent access, live settings and session controls. 分片内观战管理员、持久授权、实时设置和会话管理。
+
 ## 0.5.0 — Public beta source · 公开测试源码
 
 - Live spectator grants and revocation via the native player menu. 原生玩家菜单实时授权和撤销。

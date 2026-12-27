@@ -6,6 +6,12 @@
 
 Watch a teammate sail, explore or fight a boss in **Don't Starve Together** while your character stays alive. Follow a player on the same shard, move freely, then return to your starting point.
 
+**Development build 0.6.0 (unreleased)** · Workshop users still receive 0.5.0. Use matching local copies of the server directory in a separate test world with the Workshop version disabled.
+
+Open the panel with Tab or `/obpanel`. Pick a same-shard target or roam solo. Jumping in free mode keeps you in free mode. Resume follow to stay with a target. The compact HUD supports switching, collapsing and exiting.
+
+Spectator managers can stop ordinary sessions and manage access. Only native admins can appoint managers or save settings. Temporary access ends on disconnect or shard change. Persistent grants, managers and settings follow each shard’s world saves and rollbacks. Lowering capacity only affects new sessions.
+
 **0.5.0 Beta.** The host enables one server mod with built-in camera controls. No separate client mod or Global Positions dependency.
 
 ## Get started

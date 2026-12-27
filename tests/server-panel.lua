@@ -1,0 +1,128 @@
+-- Exercise actual UI callbacks with a minimal DST widget tree, no renderer.
+GLOBAL=_G
+COMMAND_PERMISSION={USER=1}
+local hooks,handlers,commands={},{},{}
+function AddClassPostConstruct(name,fn) hooks[name]=fn end
+function AddClientModRPCHandler(_,name,fn) handlers[name]=fn end
+function AddUserCommand(name,def) commands[name]=def end
+local sent
+function SendModRPCToServer(...) sent={...} end
+function GetModRPC(_,name) return name end
+function GetTime() return 10 end
+json={decode=function(t) return t end}
+local function noop() end
+local function yes() return true end
+function Class(base,init)
+    local class={_ctor=init}
+    class.__index=class
+    return setmetatable(class,{__index=base,__call=function(_, ...)
+        local self=setmetatable({},class)
+        init(self,...)
+        return self
+    end})
+end
+local W=Class({},function(self)
+    self.children={}
+    self.inst={DoPeriodicTask=noop,IsValid=yes}
+end)
+function W:AddChild(v) self.children[#self.children+1]=v v.parent=self return v end
+function W:SetPosition(x,y) self.x,self.y=x,y end
+function W:SetString(s) self.str=s end
+function W:SetOnDown(f) self.down=f end
+function W:Hide() self.hidden=true end
+function W:Show() self.hidden=false end
+function W:IsVisible() return not self.hidden end
+function W:KillAllChildren() self.children={} end
+function W:Kill() self.killed=true end
+function W:OnDestroy() self:Kill() end
+function W:GetRegionSize() return 100 end
+W.SetTruncatedString=W.SetString
+W.SetColour,W.SetScale,W.Set,W.SetHoverText,W.Select=noop,noop,noop,noop,noop
+local function button(fn,text)
+    local w=W()
+    w.text=W()
+    w.text:SetString(text)
+    w.click=fn
+    return w
+end
+local function find(w,str)
+    if w.text and w.text.str==str then return w end
+    for _,v in ipairs(w.children) do
+        local hit=find(v,str)
+        if hit then return hit end
+    end
+end
+package.loaded["widgets/redux/templates"]={ScreenRoot=W,CurlyWindow=W,BackgroundTint=W,StandardButton=button}
+for _,s in ipairs({"widget","screen","text","playerbadge"}) do package.loaded["widgets/"..s]=W end
+package.loaded["screens/redux/popupdialog"]=function(_,_,buttons) return {accept=buttons[1].cb} end
+local hud={controls={top_root=W()}}
+ThePlayer={HUD=hud,userid="self",DoTaskInTime=function(_,_,fn) fn() end}
+TheNet={IsDedicated=function() return false end,GetClientTableForUser=function(_,id) return {name=id} end}
+local current=hud
+TheFrontEnd={GetActiveScreen=function() return current end,
+    PushScreen=function(_,w) w.previous=current current=w end,
+    PopScreen=function(_,w) assert(current==w) current=w.previous if w.OnDestroy then w:OnDestroy() end end}
+function AddPrefabPostInit() end
+function GetModConfigData() return "grant" end
+dofile("server/policy.lua")
+dofile("server/panel.lua")
+local row=W()
+row.name=W()
+row.name._align={x=-286,maxwidth=215}
+row.userid="A"
+local board={root=W(),player_widgets={row},DoInit=noop,Close=noop,
+    scroll_list={updatefn=function(r,id) r.userid=id end}}
+hooks["screens/playerstatusscreen"](board)
+board:DoInit()
+board:DoInit()
+assert(#row.children==1 and #board.root.children==1)
+local eye=row.pssWatch
+eye.down()
+board.scroll_list.updatefn(row,"B")
+eye.click()
+assert(not sent)
+eye.down() eye.click()
+assert(sent[2]=="watch" and sent[3]=="B")
+board.scroll_list.updatefn(row,"self")
+assert(eye.hidden)
+board.pssOpen.click()
+local data={rank=0,can=true,version=1,rules=PSSPolicy.rules,rows={{id="one",available=true}}}
+handlers.panel(data)
+assert(find(current,"跟随") and not find(current,"权限管理"))
+find(current,"跟随").click()
+assert(sent[2]=="watch" and sent[3]=="one" and current==hud)
+commands.obpanel.localfn()
+local admin={rank=2,can=true,version=3,rules=PSSPolicy.rules,rows={
+    {id="one",rank=0,grant="none",available=true},
+    {id="two",rank=0,grant="temp",serial=88,free=true,elapsed=22}}}
+handlers.panel(admin)
+find(current,"权限管理").click()
+find(current,"one").click()
+find(current,"临时授权").click()
+assert(sent[2]=="temp" and sent[3]=="one" and sent[4]==3)
+find(current,"观战管理").click()
+current:OnUpdate(.1)
+find(current,"结束观战").click()
+current.accept()
+assert(sent[2]=="stop" and sent[4]==88)
+find(current,"服务器设置").click()
+find(current,">").click()
+find(current,"保存设置").click()
+current.accept()
+assert(sent[2]=="save" and sent[5]=="all")
+handlers.panel(data)
+assert(not find(current,"服务器设置"))
+current:Close()
+PSSView.state("one",true,true)
+find(hud.controls.top_root,"自由移动").click()
+assert(sent[2]=="free")
+PSSView.state("@one",true,true)
+find(hud.controls.top_root,"传送至目标").click()
+assert(sent[2]=="jump" and sent[3]=="one")
+find(hud.controls.top_root,"–").click()
+find(hud.controls.top_root,"展开观战").click()
+find(hud.controls.top_root,"退出观战").click()
+assert(sent[2]=="exit")
+PSSView.state("")
+assert(hud.controls.top_root.children[1].killed)
+print("PASS scoreboard recycling, tabs, role loss, settings, confirmation, overlay and RPC wiring")
