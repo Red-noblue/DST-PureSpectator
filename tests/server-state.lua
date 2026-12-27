@@ -1,0 +1,155 @@
+GLOBAL=_G
+local actions={}
+COMMAND_PERMISSION={ADMIN=3}
+function AddUserCommand(k,v) actions[k]=v end
+function AddClientModRPCHandler() end
+local request,init,state
+local config={admins=false}
+function GetModConfigData(k) return config[k] end
+local move,now=nil,1
+function AddModRPCHandler(_,k,fn) if k=="move" then move=fn else request=fn end end
+function AddPlayerPostInit(fn) init=fn end
+function GetClientModRPC() return 1 end
+function SendModRPCToClient(_,who,id) state=id end
+function modimport() end
+function GetTime() return now end
+function IsEntityDeadOrGhost(p) return p.dead end
+local function yes() return true end
+local function no() return false end
+local function noop() end
+TheWorld={ismastersim=true,Map={IsPassableAtPoint=yes,IsOceanAtPoint=no,GetPlatformAtPoint=no,IsInMapBounds=yes,GetVirtualRoomSetNameAtPoint=no,IsPointInCharlieBossArena=no,IsPointInWagPunkArenaAndBarrierIsUp=no,IsPointInAnyVault=no}}
+TheSim={FindEntities=function() return {} end}
+dofile("server/modmain.lua")
+local function player(id,x)
+    local p={userid=id,x=x,IsValid=yes,GetCurrentPlatform=no,sg={HasStateTag=no},
+        entity={IsVisible=yes,GetParent=no},ClearBufferedAction=noop,
+        HasTag=function(s,k) return s[k] end,AddTag=function(s,k) s[k]=true end,
+        RemoveTag=function(s,k) s[k]=nil end,ListenForEvent=noop,
+        OnDespawn=noop,Hide=noop,Show=noop,GetSaveRecord=function(s) return {x=s.x,puid=1},"refs" end}
+    p.Transform={GetWorldPosition=function() return p.x,0,0 end}
+    p.Physics={Teleport=function(_,v) p.x=v end,Stop=noop,SetActive=noop}
+    p.components={health={IsInvincible=function(s) return s.invincible end,SetInvincible=function(s,v) s.invincible=v end},
+        playercontroller={IsEnabled=yes,Enable=noop},inventory={GetActiveItem=noop},
+        locomotor={Stop=noop},hunger={IsPaused=yes,Resume=error,Pause=error}}
+    function p:DoPeriodicTask(_,f) self.update=f return {Cancel=function() p.update=nil end} end
+    init(p)
+    return p
+end
+local a,b,c=player("a",0),player("b",500),player("c",100)
+AllPlayers={c,a,b}
+a.notarget=true
+a.components.health.invincible=true
+request(a,42) assert(not a.update)
+request(a,0) assert(a.x==500 and state=="b")
+b.x=450 a:update() assert(a.x==450)
+move(a,0/0,0) move(a,999,0) assert(a.x==450)
+move(a,1,1) assert(a.x>450 and a.x<450.5)
+local pos=a.x
+move(a,1,0) assert(a.x==pos)
+b.x=490 a:update() assert(a.x==pos)
+now=2 TheWorld.Map.IsOceanAtPoint=yes move(a,1,0) assert(a.x>pos)
+TheWorld.Map.IsOceanAtPoint=no
+request(a,2) assert(a.x==490)
+b.x=450 a:update() assert(a.x==450)
+now=3 move(a,-1,0)
+a._pss_next=nil request(a,1) assert(a.x==100)
+local save,refs=a:GetSaveRecord()
+assert(save.x==0 and not save.puid and refs=="refs")
+c.dead=true a:update()
+assert(not a.update and a.x==0 and a.notarget and a.components.health.invincible and state=="")
+a._pss_next=nil request(a,0) assert(a.x==450)
+a:OnDespawn() assert(a.x==0 and not a.update)
+print("PASS follow, switch, save, target death, despawn, prior states")
+local m=TheWorld.Map
+m.GetVirtualRoomSetNameAtPoint=function(_,x) return x>400 and "atrium" or nil end
+a._pss_next=nil request(a,0) assert(not a.update)
+m.GetVirtualRoomSetNameAtPoint=no
+local boat={Transform=b.Transform,components={walkableplatform={platform_radius=4}}}
+m.GetPlatformAtPoint=function(_,x) if math.abs(x-b.x)<=4 then return boat end end
+a._pss_next=nil request(a,0)
+assert(a.x==456 and state=="b" and a.ignorewalkableplatforms)
+b.x=460 a:update() assert(a.x==466)
+m.IsPointInCharlieBossArena=function(_,x) return x>400 end
+a:update() assert(a.x==0 and not a.update and not a.ignorewalkableplatforms)
+m.IsPointInCharlieBossArena=no
+a._pss_next=nil request(a,0)
+a.components.health.invincible=false
+a:update() assert(a.x==0 and not a.update)
+print("PASS moving platform offset, virtual rooms, arena exit, invincibility loss")
+m.GetPlatformAtPoint=no
+local map=true
+a.player_classified={MapExplorer={EnableUpdate=function(_,v) map=v end}}
+local ac=a.components
+local function signal() return 42 end
+ac.sanityaura={GetAura=signal,GetBaseAura=signal}
+ac.globalposition=setmetatable({},{__index={OnUpdate=signal}})
+ac.maprevealer={RevealMapToPlayer=signal}
+local function toggle() now=now+1 request(a,0) end
+local hostile={components={combat={target=a}},DropTarget=error}
+TheSim.FindEntities=function() return {hostile} end
+toggle() assert(not a.update and hostile.components.combat.target==a and map)
+TheSim.FindEntities=function() return {} end
+ac.petleash={GetNumPets=function() return 1 end}
+toggle() assert(not a.update)
+ac.petleash=nil
+a.Light={IsEnabled=yes}
+toggle() assert(not a.update)
+a.Light=nil
+toggle() assert(a.update and not map and ac.sanityaura:GetAura()==0)
+assert(not ac.globalposition:OnUpdate() and not ac.maprevealer:RevealMapToPlayer())
+local replacement=function() return 18 end
+ac.maprevealer.RevealMapToPlayer=replacement
+TheWorld.components={hounded={GetWarning=yes,GetAttacking=no}}
+now=now+1 a:update()
+assert(not a.update and a.x==0 and map and ac.sanityaura:GetAura()==42)
+assert(rawget(ac.globalposition,"OnUpdate")==nil and ac.globalposition:OnUpdate()==42)
+assert(ac.maprevealer.RevealMapToPlayer==replacement)
+toggle() assert(not a.update)
+TheWorld.components=nil
+toggle() assert(a.update)
+ac.leader={GetNumFollowers=function() return 0 end,numitemfollowers=1}
+now=now+1 a:update() assert(not a.update and map)
+ac.leader=nil
+m.IsPointInAnyVault=yes toggle() assert(not a.update)
+m.IsPointInAnyVault=no
+m.IsPointInWagPunkArenaAndBarrierIsUp=yes toggle() assert(not a.update)
+print("PASS light, pets, aggro, map, aura, GPS, hounds, restricted areas and restoration")
+
+-- Reload the module for each host setting. Verify actual RPC gating and speed.
+m.IsPointInWagPunkArenaAndBarrierIsUp=no
+local admin=false
+TheNet={GetClientTableForUser=function() return {admin=admin} end}
+for _,v in ipairs({6,10,15,999}) do
+    config={admins=true,speed=v}
+    dofile("server/modmain.lua")
+    local me=player("local",0)
+    AllPlayers={me,player("target",20)}
+    admin=false
+    now=now+1 request(me,0) assert(not me.update)
+    admin=true
+    now=now+1 request(me,0) assert(me.update)
+    move(me,1,0)
+    assert(math.abs(me.x-20-.066*(v==999 and 10 or v))<.001)
+    request(me,0) assert(me.x==0)
+end
+print("PASS admin gate, speed presets and invalid speed fallback")
+config={admins="grant"}
+dofile("server/modmain.lua")
+local host,guest=player("host",20),player("guest",0)
+AllPlayers={host,guest}
+TheNet.GetClientTableForUser=function(_,id) return {admin=id=="host"} end
+function UserToPlayer(id) if id==guest.userid then return guest end end
+local function ask() now=now+1 request(guest,0) end
+local who={user="guest"}
+assert(actions.oballow.usermenu and actions.oballow.permission==3 and actions.oballow.hasaccessfn())
+actions.oballow.serverfn(who,guest)
+ask() assert(not guest.update)
+actions.oballow.serverfn(who,host)
+ask() assert(guest.update and guest.x==20)
+actions.obdeny.serverfn(who,guest) assert(guest.update)
+actions.obdeny.serverfn(who,host) assert(not guest.update and guest.x==0)
+ask() assert(not guest.update)
+actions.oballow.serverfn(who,host)
+guest:OnDespawn()
+ask() assert(not guest.update)
+print("PASS player menu, server permissions, revoke and session expiry")

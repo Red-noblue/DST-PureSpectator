@@ -1,0 +1,31 @@
+name: Mod compatibility · 模组兼容
+description: Report a conflict with another mod · 反馈模组冲突
+title: "[compatibility] "
+body:
+  - type: markdown
+    attributes:
+      value: "Remove private data and tokens before posting. 请勿提交私人信息或令牌。"
+  - type: input
+    id: environment
+    attributes:
+      label: "Mod version, game build, shard, character · 模组版本、游戏版本、分片、角色"
+    validations:
+      required: true
+  - type: textarea
+    id: details0
+    attributes:
+      label: "Other mods and Workshop links · 其他模组及工坊链接"
+    validations:
+      required: true
+  - type: textarea
+    id: details1
+    attributes:
+      label: "Reproduction with and without those mods · 开关模组的复现对比"
+    validations:
+      required: true
+  - type: textarea
+    id: details2
+    attributes:
+      label: "Redacted logs · 脱敏日志"
+    validations:
+      required: false

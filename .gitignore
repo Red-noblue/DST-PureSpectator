@@ -1,0 +1,16 @@
+*.log
+*.luac
+*.zip
+mod_publish_data_file*
+.DS_Store
+.vscode/
+.idea/
+.env*
+/runtime/
+/reference/
+/release/
+/tools/
+/saves/
+**/cluster_token.txt
+**/cluster.ini
+**/server.ini

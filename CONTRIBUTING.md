@@ -1,0 +1,28 @@
+# Contributing · 参与开发
+
+[Open an issue](https://github.com/Red-noblue/DST-PureSpectator/issues/new/choose) in English or Chinese. Search for duplicates first. Include the smallest reproduction you can. Remove names, IP addresses, account IDs, local paths and tokens from logs. Never upload game files, world saves or third-party mod sources.
+
+欢迎中文或英文反馈。先搜索已有问题，尽量提供最小复现步骤。请遮盖姓名、IP、账号、路径和令牌。请勿上传游戏本体、存档或其他模组的源码。
+
+## Test with Lua 5.1 · 离线测试
+
+Run from the repository root. These tests use simulated game objects.
+
+```sh
+luac5.1 -p server/*.lua
+lua5.1 tests/server-state.lua
+lua5.1 tests/server-camera.lua
+```
+
+Windows users can use Lua 5.1's lua.exe and check each file separately with luac.exe. No Steam account is needed for these tests.
+
+## Multiplayer checks · 双人验证
+
+- Verify default denial, Tab grant, revocation and reconnect. 检查默认拒绝、授权、撤销和重连。
+- At 10, 50, 100, 200 and 500 units, compare a dropped item, pickup and nearby moving creatures. 对比远近不同距离下的掉落、拾取与生物移动。
+- Check boat following, camera rotation, HUD, death, return position and hunger. 检查船旁跟随、旋转、界面、死亡、返回位置和饥饿。
+- Check effects on other players with and without other mods. 对比关闭与开启其他模组时的世界影响。
+
+Open a focused PR and state which checks you ran. For UI changes, include a screenshot with private information removed. Keep permissions and position checks on the server.
+
+每个 PR 聚焦一个改动，写明已测及未测项目。界面改动可附脱敏截图。权限及位置校验由服务端负责。

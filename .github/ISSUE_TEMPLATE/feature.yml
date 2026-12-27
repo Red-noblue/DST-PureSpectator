@@ -1,0 +1,25 @@
+name: Feature request · 功能建议
+description: Suggest an improvement · 提出改进建议
+title: "[feature] "
+body:
+  - type: markdown
+    attributes:
+      value: "Remove private data and tokens before posting. 请勿提交私人信息或令牌。"
+  - type: textarea
+    id: details0
+    attributes:
+      label: "What are you trying to do? · 使用场景"
+    validations:
+      required: true
+  - type: textarea
+    id: details1
+    attributes:
+      label: "Desired behavior · 期望效果"
+    validations:
+      required: true
+  - type: textarea
+    id: details2
+    attributes:
+      label: "Alternatives · 其他方案"
+    validations:
+      required: false
