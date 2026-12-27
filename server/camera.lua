@@ -19,19 +19,41 @@ local function direction()
     return r.x*x+d.x*y,r.z*x+d.z*y
 end
 
--- Smooth only this focus source in world space. DST already subtracts the
--- moving observer and needs the default 1.5 camera height when given an offset.
+-- Two low-pass stages soften packet steps. Account for FollowCamera's own
+-- linear pan in the third stage, without changing global camera gains.
 local function followOffset()
-    local sx,sz
+    local ax,az,bx,bz
     return function(dt,params)
-        local x,_,z = params.target.Transform:GetWorldPosition()
-        if not sx or dt >= .2 or (x-sx)^2+(z-sz)^2 > 16 then
-            sx,sz = x,z
-        elseif dt > 0 then
-            local alpha = 1-G.math.exp(-dt/.045)
-            sx,sz = sx+(x-sx)*alpha,sz+(z-sz)*alpha
+        local x,_,z=params.target.Transform:GetWorldPosition()
+        local cam=G.TheCamera
+        local pos=cam.currentpos
+        local gain=cam.pangain
+        local dx,dz=0,0
+        if not ax or dt>=.2 or (x-ax)^2+(z-az)^2>16 then
+            ax,az,bx,bz=x,z,x,z
+        elseif dt>0 and (not pos or not gain or gain<=0) then
+            -- Retain the simple filter for cameras without native pan state.
+            local a=1-G.math.exp(-dt/.045)
+            ax,az=ax+(x-ax)*a,az+(z-az)*a
+            bx,bz=ax,az
+            dx,dz=ax-x,az-z
+        elseif dt>0 then
+            local a=1-G.math.exp(-dt/.066)
+            ax,az=ax+(x-ax)*a,az+(z-az)*a
+            bx,bz=bx+(ax-bx)*a,bz+(az-bz)*a
+            dx,dz=bx-x,bz-z
+            if gain*dt<1 then
+                local k=G.math.min(3,G.math.max(0,a/(gain*dt)-1))
+                local ox,oz=(bx-pos.x)*k,(bz-pos.z)*k
+                local len2=ox*ox+oz*oz
+                if len2>4 then
+                    local scale=2/G.math.sqrt(len2)
+                    ox,oz=ox*scale,oz*scale
+                end
+                dx,dz=dx+ox,dz+oz
+            end
         end
-        return G.Vector3(sx-x,1.5,sz-z)
+        return G.Vector3(dx,1.5,dz)
     end
 end
 

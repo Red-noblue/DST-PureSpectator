@@ -91,3 +91,40 @@ for _,fps in ipairs({30,60,120}) do
     x=502 assert(sample(.5)==502)
     rpc("","")
 end
+
+-- Include FollowCamera's native pan in the measurements. Its target offset
+-- may lead the entity, but the actual camera must not overshoot at a stop.
+for _,fps in ipairs({30,60,120}) do
+    local dt=1/fps
+    local cam={x=0,z=0}
+    TheCamera.currentpos,TheCamera.pangain=cam,4
+    x=0
+    rpc("b","") tick()
+    local params={target=b}
+    local function frame()
+        local o=offset(dt,params)
+        assert(o.y==1.5 and o.z==0 and math.abs(o.x)<3)
+        local step=(x+o.x-cam.x)*dt*4
+        cam.x=cam.x+step
+        return step/dt
+    end
+    local lag,rms=0,0
+    for i=0,4*fps do
+        x=math.min(math.floor(i*10/fps),30)*.6
+        local before=cam.x
+        local v=frame()
+        if i>=fps and i<3*fps then
+            lag=lag+(x-before)/6
+            rms=rms+(v-6)^2
+        end
+        assert(cam.x<=x+.0001 and v>=-.0001)
+        if i==math.floor(3.3*fps) then assert(x-cam.x<.16) end
+    end
+    assert(lag/(2*fps)<.21 and math.sqrt(rms/(2*fps))<.21)
+    for i=1,fps do x=18-i*6/fps frame() end
+    assert(cam.x>=12 and cam.x<13.3)
+    x=600
+    assert(offset(dt,params).x==0)
+    rpc("","")
+end
+print("PASS native pan, bounded lag, step noise, stop, reversal and teleport")
