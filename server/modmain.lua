@@ -54,9 +54,18 @@ local function position(t)
     end
 end
 
+local function inTransit(sg)
+    if not sg then return false end
+    if sg:HasStateTag("drowning") then return true end
+    local name = sg.currentstate and sg.currentstate.name
+    local mem = sg.statemem
+    return mem and ((name=="jumpin" and mem.isteleporting)
+        or (name=="forcetele" and mem.teleport_task~=nil))
+end
+
 local function eligible(p,following)
     return alive(p) and not sessions[p] and not p:HasTag("pss_watching")
-        and (p.entity:IsVisible() or (following and p.sg and p.sg:HasStateTag("drowning")))
+        and (p.entity:IsVisible() or (following and inTransit(p.sg)))
         and position(p) ~= nil
 end
 
@@ -223,14 +232,14 @@ local function follow(p)
         if G.TheWorld.Map:GetPlatformAtPoint(px,pz) then stop(p,"已离开自由观战区域") end
         return
     end
-    -- The game briefly hides a sinking player before washing them ashore.
+    -- Drowning, wormholes and teleport staffs temporarily hide players.
     -- Hold the last safe origin, without admitting new hidden targets.
     if not s.target.entity:IsVisible() then
-        s.sinkUntil = s.sinkUntil or G.GetTime()+6
-        if G.GetTime() >= s.sinkUntil then stop(p,"目标落水后未恢复，已返回原位") end
+        s.transitUntil = s.transitUntil or G.GetTime()+6
+        if G.GetTime() >= s.transitUntil then stop(p,"目标长时间不可见，已返回原位") end
         return
     end
-    s.sinkUntil = nil
+    s.transitUntil = nil
     local x,z = position(s.target)
     local px,py,pz = p.Transform:GetWorldPosition()
     if px~=x or py~=0 or pz~=z then p.Physics:Teleport(x,0,z) end

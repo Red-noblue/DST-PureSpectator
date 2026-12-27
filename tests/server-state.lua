@@ -279,3 +279,23 @@ sink() m.IsPointInCharlieBossArena=yes other:update()
 assert(not other.update)
 m.IsPointInCharlieBossArena=no surface()
 print("PASS drowning transition, resurfacing, invisibility, timeout, death and arena restrictions")
+
+for _,name in ipairs({"jumpin","forcetele"}) do
+    act(other,"watch","host")
+    local origin=other.x
+    host.sg.currentstate={name=name}
+    host.sg.statemem={isteleporting=true,teleport_task={}}
+    host.entity.IsVisible=no
+    host.x=host.x+120
+    other:update()
+    assert(other.update and other.x==origin,"lost follow during "..name)
+    now=now+4
+    surface() other:update()
+    assert(other.x==host.x)
+    host.sg.statemem={}
+    host.entity.IsVisible=no other:update()
+    assert(not other.update and other.x==90)
+    surface()
+end
+host.sg.currentstate=nil
+print("PASS wormhole and staff transitions, unrelated hiding")
