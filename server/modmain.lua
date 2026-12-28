@@ -39,22 +39,28 @@ end
 
 -- Only offset the hidden network origin. Never replace the boss's target
 -- selector, move its real target, or change the global player population.
-local function exclusion(b)
+local function exclusion(b,observer)
     local name = b.prefab
     if name=="alterguardian_phase3" then
         local rsq=G.TUNING and G.TUNING.ALTERGUARDIAN_PHASE3_SUMMONRSQ
         return G.math.sqrt(rsq or 400)+2
     end
-    if name=="alterguardian_phase4_lunarrift" then return 26 end -- entry: 24
+    if name=="alterguardian_phase4_lunarrift" then
+        -- Already affected players must cross the 32-unit exit boundary.
+        -- During the native update false is a pending member, not absence.
+        local members=b._playersindomain
+        if observer and G.type(members)=="table" and members[observer]~=nil then return 34 end
+        return 26 -- new entry: 24
+    end
     if name=="klaus" then return (b.chomp_range or 9)+2 end
     if name=="stalker" or name=="stalker_forest" or name=="stalker_atrium" then
         return ((G.TUNING and G.TUNING.STALKER_SNARE_RANGE) or 12)+2
     end
 end
 
-local function conflict(bosses,x,z)
+local function conflict(bosses,x,z,observer)
     for _,b in G.ipairs(bosses) do
-        local r=exclusion(b)
+        local r=exclusion(b,observer)
         if r and not (b.components.health and b.components.health:IsDead()) then
             local bx,_,bz=b.Transform:GetWorldPosition()
             if (x-bx)^2+(z-bz)^2 < r*r then return bx,bz,r end
@@ -70,21 +76,21 @@ local function safePoint(x,z)
     return allowed(x,z) and not G.TheWorld.Map:GetPlatformAtPoint(x,z)
 end
 
-local function guarded(x,z,px,pz)
+local function guarded(x,z,px,pz,observer)
     local bosses=nearby(x,z)
-    local bx,bz,r=conflict(bosses,x,z)
+    local bx,bz,r=conflict(bosses,x,z,observer)
     if not bx then return x,z end
     -- Keep a valid nearby origin through small target movements. Without
     -- this, crossing the boss centre can flip the body across the arena.
     local delta=(px-x)^2+(pz-z)^2
     if delta<30*30 and delta <= (r+1)^2 and safePoint(px,pz)
-        and not conflict(bosses,px,pz) then return px,pz end
+        and not conflict(bosses,px,pz,observer) then return px,pz end
     local best,ox,oz=30*30
     for i=0,15 do
         local angle=i*G.math.pi/8
         local px,pz=bx+(r+1)*G.math.cos(angle),bz+(r+1)*G.math.sin(angle)
         local d=(px-x)^2+(pz-z)^2
-        if d<best and safePoint(px,pz) and not conflict(bosses,px,pz) then
+        if d<best and safePoint(px,pz) and not conflict(bosses,px,pz,observer) then
             best,ox,oz=d,px,pz
         end
     end
@@ -203,7 +209,7 @@ local function risk(p,entering)
         if houndRisk() or (p._pss_houndUntil or 0)>G.GetTime() then return houndMessage end
         if warned(p) then return "蚁狮塌陷预警中，暂不能观战" end
         local x,_,z=p.Transform:GetWorldPosition()
-        if conflict(nearby(x,z),x,z) then return "请先离开首领技能范围再观战" end
+        if conflict(nearby(x,z),x,z,p) then return "请先离开首领技能范围再观战" end
     end
     if hasFollowers(c) then return "有随从或宠物跟随，暂不能观战" end
     if lit(p) or p:HasTag("HASHEATER") or p:HasTag("fire") then return "角色正在发光、燃烧或散热，暂不能观战" end
@@ -391,7 +397,7 @@ AddModRPCHandler(ns,"move",function(p,dx,dz)
     x,z = x+dx*distance,z+dz*distance
     local map = G.TheWorld.Map
     if p.components.health:IsInvincible() and allowed(x,z)
-        and not map:GetPlatformAtPoint(x,z) and not conflict(nearby(x,z),x,z) then
+        and not map:GetPlatformAtPoint(x,z) and not conflict(nearby(x,z),x,z,p) then
         p.Physics:Teleport(x,0,z)
     end
 end)
@@ -426,7 +432,7 @@ local function follow(p)
     end
     if lost then
         local x,_,z=p.Transform:GetWorldPosition()
-        if not rules.roam or not safePoint(x,z) or conflict(nearby(x,z),x,z) then
+        if not rules.roam or not safePoint(x,z) or conflict(nearby(x,z),x,z,p) then
             return stop(p,lost.."，已返回原位")
         end
         s.target,s.free,s.transitUntil=nil,true,nil
@@ -451,7 +457,7 @@ local function follow(p)
     s.locked=locked
     if s.free or not s.target.entity:IsVisible() then
         local px,_,pz = p.Transform:GetWorldPosition()
-        if conflict(nearby(px,pz),px,pz) then stop(p,"首领靠近，已返回原位") return end
+        if conflict(nearby(px,pz),px,pz,p) then stop(p,"首领靠近，已返回原位") return end
         if not allowed(px,pz) then stop(p,"已离开可观战区域") return end
         if G.TheWorld.Map:GetPlatformAtPoint(px,pz) then stop(p,"已离开自由观战区域") return end
         if s.free then return end
@@ -465,7 +471,7 @@ local function follow(p)
     end
     s.transitUntil = nil
     local px,py,pz = p.Transform:GetWorldPosition()
-    if x then x,z=guarded(x,z,px,pz) end
+    if x then x,z=guarded(x,z,px,pz,p) end
     if not x then stop(p,"首领附近没有安全观战位置，已返回原位") return end
     if px~=x or py~=0 or pz~=z then p.Physics:Teleport(x,0,z) end
 end
