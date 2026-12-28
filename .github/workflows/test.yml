@@ -24,3 +24,4 @@ jobs:
       - run: lua5.1 tests/nearby-focus.lua
       - run: lua5.1 tests/bookmark.lua
       - run: lua5.1 tests/server-domain.lua
+      - run: lua5.1 tests/server-cleanup.lua

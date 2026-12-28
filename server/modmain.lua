@@ -340,23 +340,39 @@ local function stop(p, msg)
     local s = sessions[p]
     if not s then return end
     sessions[p] = nil
-    if s.task then s.task:Cancel() end
+    -- Each restoration is independent. A broken component must not leave
+    -- the rest of the player hidden, invulnerable or without controls.
+    local failed=false
+    local function restore(name,fn,...)
+        local ok,err=G.pcall(fn,...)
+        if not ok then
+            failed=true
+            G.print("[PureSpectator] restore failed",name,err)
+        end
+        return ok
+    end
+    if s.task then restore("timer",s.task.Cancel,s.task) end
     if not p:IsValid() then return end
     local c = p.components
     local x,y,z=returnPoint(s)
-    p.Physics:Teleport(x,y,z)
-    if msg and (x~=s.x or z~=s.z) then msg="原落点已不可用，已在其他陆地结束观战" end
-    for _,undo in G.ipairs(s.undo) do
-        local ok,err = G.pcall(undo)
-        if not ok then G.print("[PureSpectator] restore failed",err) end
+    local landed=restore("return",p.Physics.Teleport,p.Physics,x,y,z)
+    if not landed and p.Transform.SetPosition then
+        landed=restore("transform",p.Transform.SetPosition,p.Transform,x,y,z)
     end
-    p.Physics:SetActive(true)
-    p:Show()
-    for _,tag in G.ipairs(s.tags) do p:RemoveTag(tag) end
-    if c.hunger and s.resume then c.hunger:Resume() end
-    if c.health and not s.invincible then c.health:SetInvincible(false) end
-    if c.playercontroller and not p._despawning then c.playercontroller:Enable(true) end
-    if msg and not p._despawning then reply(p,nil,msg) end
+    if msg and (x~=s.x or z~=s.z) then msg="原落点已不可用，已在其他陆地结束观战" end
+    for _,undo in G.ipairs(s.undo) do restore("component",undo) end
+    if s.disabled then restore("physics",p.Physics.SetActive,p.Physics,true) end
+    if s.hidden then restore("visibility",p.Show,p) end
+    for _,tag in G.ipairs(s.tags) do restore(tag,p.RemoveTag,p,tag) end
+    if s.paused and c.hunger==s.hunger then restore("hunger",c.hunger.Resume,c.hunger) end
+    if s.protected and c.health==s.health then restore("health",c.health.SetInvincible,c.health,false) end
+    if c.playercontroller==s.controller and not p._despawning then
+        restore("controls",s.controller.Enable,s.controller,true)
+    end
+    if msg and not p._despawning then
+        if failed then msg=landed and "恢复未完全成功，请检查角色状态" or "未能归位，请联系管理员" end
+        restore("state",reply,p,nil,msg)
+    end
 end
 
 local function returnReason(p,s)
@@ -364,6 +380,9 @@ local function returnReason(p,s)
     -- A new publisher could send the hidden body's position. Stop without
     -- overwriting the new component or another mod's replacement method.
     local c=p.components
+    if c.playercontroller~=s.controller or c.health~=s.health or c.hunger~=s.hunger then
+        return "角色组件已变化，已结束观战"
+    end
     if c.globalposition~=s.gps or c.maprevealer~=s.revealer
         or (s.gps and s.gps.OnUpdate~=s.gpsUpdate)
         or (s.revealer and s.revealer.RevealMapToPlayer~=s.reveal)
@@ -488,8 +507,8 @@ local function enter(p,t)
     local c = p.components
     local x,y,z = p.Transform:GetWorldPosition()
     serial = serial+1
-    local s = {x=x,y=y,z=z,target=t,free=t==nil,serial=serial,started=G.GetTime(),tags={},undo={},scan=G.GetTime()+.5,invincible=c.health.invincible,
-        resume=c.hunger and not c.hunger:IsPaused()}
+    local s = {x=x,y=y,z=z,target=t,free=t==nil,serial=serial,started=G.GetTime(),tags={},undo={},scan=G.GetTime()+.5,
+        controller=c.playercontroller,health=c.health,hunger=c.hunger}
     sessions[p] = s
     c.playercontroller:Enable(false)
     p:ClearBufferedAction()
@@ -501,12 +520,22 @@ local function enter(p,t)
             p:AddTag(tag)
         end
     end
-    if s.resume then c.hunger:Pause() end
-    if not s.invincible then c.health:SetInvincible(true) end
+    if c.hunger and not c.hunger:IsPaused() then
+        s.paused=true
+        c.hunger:Pause()
+    end
+    if not c.health.invincible then
+        s.protected=true
+        c.health:SetInvincible(true)
+    end
+    s.hidden=true
     p:Hide()
+    s.disabled=true
     p.Physics:SetActive(false)
     isolate(p,s)
-    s.task = p:DoPeriodicTask(.1,tick)
+    s.task = p:DoPeriodicTask(.1,function(inst)
+        if sessions[inst]==s then tick(inst) end
+    end)
 end
 
 local function find(id)
