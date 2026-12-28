@@ -1,6 +1,6 @@
 local G = GLOBAL
 local ns = "PureSpectatorServer"
-local owner, focus, target, timer, cameraRoam
+local owner, focus, target, timer, cameraRoam, viewStamp
 local function ready()
     local p = G.ThePlayer
     return p and p.HUD and G.TheFrontEnd:GetActiveScreen() == p.HUD and not p.HUD:HasInputFocus()
@@ -103,7 +103,8 @@ local function release()
     local cam=G.TheCamera
     if current and current.source==owner and current.id==ns and cam and cam.SetDefaultOffset then
         focus.current_focus=nil
-        if cam.target==G.TheFocalPoint and not cam.cutscene then cam:SetDefaultOffset() end
+        if cam.target==G.TheFocalPoint and G.TheFocalPoint and G.TheFocalPoint.components.focalpoint==focus
+            and not cam.cutscene then cam:SetDefaultOffset() end
     end
     focus:StopFocusSource(owner,ns)
 end
@@ -114,7 +115,8 @@ local function reset()
     owner,focus,target,timer = nil,nil,nil,nil
 end
 
-AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump)
+AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump,stamp)
+    viewStamp=stamp
     local free = G.string.sub(id,1,1)=="@"
     if PSSView then PSSView.state(id,roam,jump) end
     if msg~="" and G.ChatHistory then G.ChatHistory:OnSystemMessage("[观战] "..msg) end
@@ -127,6 +129,13 @@ AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump)
     -- Arrival of the control message can precede replication of the target.
     waitRelease=true
     local missingSince
+    local function missing()
+        missingSince=missingSince or G.GetTime()
+        if G.GetTime()-missingSince>=8 then
+            reset()
+            SendModRPCToServer(GetModRPC(ns,"request"),"missing",id,viewStamp)
+        end
+    end
     timer = owner:DoPeriodicTask(2*G.FRAMES,function()
         if owner ~= G.ThePlayer then reset() return end
         local dx,dz = direction()
@@ -139,10 +148,15 @@ AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump)
             SendModRPCToServer(GetModRPC(ns,"move"),dx,dz)
         end
         local point = G.TheFocalPoint
-        if not point then return end
+        local f=point and point.components.focalpoint
+        if not f or not f.inst:IsValid() then return missing() end
+        if focus and focus~=f then
+            release()
+            focus,target=nil,nil
+        end
         if free then
-            local f=point.components.focalpoint
-            if f and owner.Transform and (focus~=f or target~=owner) then
+            missingSince=nil
+            if owner.Transform and (focus~=f or target~=owner) then
                 focus,target=f,owner
                 track(f,owner,true)
             end
@@ -152,19 +166,14 @@ AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump)
         for _,v in G.ipairs(G.AllPlayers) do
             if v.userid == id and v:IsValid() then
                 missingSince=nil
-                local f = point.components.focalpoint
-                if f and (target ~= v or focus ~= f) then
+                if target ~= v or focus ~= f then
                     focus,target = f,v
                     track(f,v,false)
                 end
                 return
             end
         end
-        missingSince=missingSince or G.GetTime()
-        if G.GetTime()-missingSince>=8 then
-            reset()
-            SendModRPCToServer(GetModRPC(ns,"request"),"missing",id)
-        end
+        missing()
     end,0)
 end)
 

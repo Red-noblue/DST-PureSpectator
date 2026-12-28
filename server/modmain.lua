@@ -5,8 +5,8 @@ local policy = PSSPolicy
 local rules = policy.rules
 local serial = 0
 local sessions = {}
-local function reply(p, id, msg)
-    SendModRPCToClient(GetClientModRPC(ns, "state"), p.userid, id or "", msg, rules.roam, rules.jump)
+local function reply(p, id, msg, stamp)
+    SendModRPCToClient(GetClientModRPC(ns, "state"), p.userid, id or "", msg, rules.roam, rules.jump, stamp or "")
 end
 
 -- Separate feedback from camera state: notices must never reset a live view.
@@ -285,7 +285,11 @@ end
 
 local function sync(p,s,msg)
     local id = s.target and s.target.userid or ""
-    reply(p,s.free and ("@"..id) or id,msg or "")
+    -- A delayed timeout must not cancel a later view of the same user.
+    s.view=(s.view or 0)+1
+    s.stamp=s.serial..":"..s.view
+    s.viewId=s.free and ("@"..id) or id
+    reply(p,s.viewId,msg or "",s.stamp)
 end
 
 -- Never save a camera coordinate. Recheck terrain on each snapshot and exit.
@@ -506,10 +510,12 @@ local function find(id)
     end
 end
 
-local function request(p,step,id)
+local function request(p,step,id,stamp)
     local s = sessions[p]
     if step=="missing" then
-        if s and not s.free and s.target.userid==id then stop(p,"目标同步超时，已返回原位") end
+        if s and stamp and s.stamp==stamp and s.viewId==id then
+            stop(p,"目标同步超时，已返回原位")
+        end
         return
     end
     if step=="exit" or (s and step==0) then return stop(p,"已返回原位") end
@@ -573,8 +579,8 @@ local function request(p,step,id)
     end
 end
 
-AddModRPCHandler(ns,"request",function(p,step,id)
-    local ok,err = G.pcall(request,p,step,id)
+AddModRPCHandler(ns,"request",function(p,step,id,stamp)
+    local ok,err = G.pcall(request,p,step,id,stamp)
     if not ok then
         G.print("[PureSpectator] request failed",err)
         if p then stop(p,"观战异常，已退出") end

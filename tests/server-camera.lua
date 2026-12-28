@@ -297,3 +297,60 @@ replacement.userid=""
 rpc("","")
 assert(not tick and not fp.current_focus,"empty target ID must not swallow exit")
 print("PASS explicit exit after the target loses its user ID")
+
+local missingId,missingStamp
+function SendModRPCToServer(_,op,id,stamp)
+    assert(op=="missing")
+    missingId,missingStamp=id,stamp
+end
+replacement.userid="b"
+rpc("b","",true,true,11) tick()
+local kept=active
+rpc("b","",true,true,12) tick()
+assert(active==kept)
+replacement.IsValid=no
+AllPlayers={}
+tick()
+now=now+8
+tick()
+assert(not tick and missingId=="b" and missingStamp==12)
+print("PASS unchanged focus reports the latest server view on timeout")
+
+replacement.IsValid=yes
+AllPlayers={replacement}
+local point=TheFocalPoint
+rpc("b","",true,true,13) tick()
+TheFocalPoint=nil
+tick()
+now=now+8
+tick()
+assert(not tick and not fp.current_focus and missingStamp==13)
+TheFocalPoint=point
+print("PASS lost focal point has a bounded wait even with a valid player")
+
+rpc("@b","",true,true,"1:1") tick()
+TheFocalPoint=nil
+tick()
+now=now+4
+TheFocalPoint=point
+tick()
+assert(tick and fp.current_focus)
+TheFocalPoint=nil
+tick()
+now=now+7.99 tick()
+assert(tick)
+now=now+.02 tick()
+assert(not tick and missingId=="@b" and missingStamp=="1:1")
+TheFocalPoint=point
+print("PASS free view recovers after short focal loss and reports its exact state after timeout")
+
+rpc("b","",true,true,"2:1") tick()
+local other=setmetatable({inst={IsValid=yes}},{__index=fp})
+local before=offsetResets
+TheFocalPoint={components={focalpoint=other}}
+cam.target=TheFocalPoint
+tick()
+assert(not fp.current_focus and other.current_focus and offsetResets==before)
+rpc("","")
+assert(not other.current_focus and offsetResets==before+1)
+print("PASS focus replacement removes the old source without resetting the new camera")

@@ -10,7 +10,8 @@ local move,now=nil,1
 function AddModRPCHandler(_,k,fn) if k=="move" then move=fn elseif k=="panel" then panel=fn else request=fn end end
 function AddPlayerPostInit(fn) init=fn end
 function GetClientModRPC() return 1 end
-function SendModRPCToClient(_,who,id) state=id end
+local stamp
+function SendModRPCToClient(_,who,id,_,_,_,token) state=id stamp=token end
 function modimport(file) if file=="policy.lua" then dofile("server/"..file) end end
 function AddPrefabPostInit(name,fn) assert(name=="world") worldInit=fn end
 function GetTime() return now end
@@ -464,8 +465,20 @@ assert(other.x==92 and not other.update)
 m.IsOceanAtPoint=no
 other.x=90
 act(other,"watch","host")
-act(other,"missing","guest") assert(other.update)
-act(other,"missing","host") assert(not other.update and other.x==90)
+local previous=stamp
+act(other,"exit")
+act(other,"watch","host")
+local current=assert(stamp)
+assert(current~=previous)
+act(other,"missing","host",previous) assert(other.update)
+act(other,"missing","guest",current) assert(other.update)
+act(other,"free")
+act(other,"watch","host")
+local rebound=assert(stamp)
+act(other,"missing","host",current) assert(other.update)
+act(other,"missing","host") assert(other.update)
+act(other,"missing","host",rebound) assert(not other.update and other.x==90)
+print("PASS old timeouts cannot close a new session or newer view of the same player")
 act(other,"watch","host")
 host.IsValid=no
 other:update()
