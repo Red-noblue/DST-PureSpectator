@@ -3,6 +3,7 @@ local now=0
 function GetTime() return now end
 FRAMES=1/30
 KEY_SPACE=6
+CONTROL_ZOOM_IN,CONTROL_ZOOM_OUT=11,12
 CONTROL_MOVE_RIGHT,CONTROL_MOVE_LEFT,CONTROL_MOVE_DOWN,CONTROL_MOVE_UP=7,8,9,10
 local pressed,move=0,nil
 local key,control,events={},{},{}
@@ -21,8 +22,8 @@ TheFrontEnd={GetActiveScreen=function() return hud end}
 local pc={IsEnabled=no,RotLeft=function() rotation=-1 end,RotRight=function() rotation=1 end}
 ThePlayer={HUD=hud,components={playercontroller=pc},DoPeriodicTask=function(_,dt,f)
     tick=f return {Cancel=function() tick=nil end} end}
-TheCamera={GetRightVec=function() return {x=0,z=1} end,GetDownVec=function() return {x=-1,z=0} end,Snap=function() end}
-TheFocalPoint={components={focalpoint={inst={IsValid=yes},StartFocusSource=function(_,p,k,t,min,max,priority,update,off) focus,offset=t,off end,
+TheCamera={CanControl=yes,GetRightVec=function() return {x=0,z=1} end,GetDownVec=function() return {x=-1,z=0} end,Snap=function() end}
+TheFocalPoint={components={focalpoint={inst={IsValid=yes},StartFocusSource=function(_,p,k,t,min,max,priority,update,off,redirect) focus,offset=redirect,off end,
     StopFocusSource=function() focus=nil end}}}
 function GetModRPC(_,k) return k end
 function SendModRPCToServer(k,s,z) if k=="move" then move={s,z} else step=s end end
@@ -141,15 +142,15 @@ TheCamera.Snap=function(self)
     self.currentpos.x=self.targetoffset.x
 end
 function FocalPoint_CalcBaseOffset(dt,p)
-    return setmetatable(Vector3(p.target.Transform:GetWorldPosition()),{
+    return setmetatable(Vector3((p.redirecttarget or p.target).Transform:GetWorldPosition()),{
         __add=function(a,b) return Vector3(a.x+b.x,a.y+b.y,a.z+b.z) end})
 end
 local function update(p)
     if p.updater then p.updater.UpdateFn(1/60,p,ThePlayer,0)
     else TheCamera:SetOffset(FocalPoint_CalcBaseOffset(0,p)+p.offset(1/60,p)) end
 end
-function fp:StartFocusSource(src,k,t,lo,hi,prio,u,off)
-    active={source=src,id=k,target=t,updater=u,offset=off}
+function fp:StartFocusSource(src,k,t,lo,hi,prio,u,off,redirect)
+    active={source=src,id=k,target=t,redirecttarget=redirect,updater=u,offset=off}
     self.current_focus=active
     update(active)
 end
@@ -194,7 +195,7 @@ assert(active==old)
 local replacement={userid="b",IsValid=yes,Transform=b.Transform}
 AllPlayers[2]=replacement
 tick()
-assert(active.target==replacement and TheCamera.currentpos.x==x)
+assert(active.target==ThePlayer and active.redirecttarget==replacement and TheCamera.currentpos.x==x)
 rpc("","")
 print("PASS missing entity, same-user rebind")
 AllPlayers={}
@@ -203,3 +204,90 @@ rpc("b","") tick()
 now=7.99 tick() assert(tick and not step)
 now=8 tick() assert(not tick and step=="missing")
 print("PASS finite replication wait and exit request")
+
+local cam=TheCamera
+local defaults,offsetResets=0,0
+function cam:SetDefaultOffset() offsetResets=offsetResets+1 end
+function fp:StopFocusSource(src,k)
+    local c=self.current_focus
+    if c and c.source==src and c.id==k then
+        defaults=defaults+1
+        self.current_focus=nil
+        cam.distancetarget=30
+    end
+end
+function cam:ZoomIn() self.distancetarget=self.distancetarget-self.zoomstep end
+function cam:ZoomOut() self.distancetarget=self.distancetarget+self.zoomstep end
+ThePlayer.Transform=b.Transform
+b.IsValid=yes
+local c={userid="c",IsValid=yes,Transform=b.Transform}
+AllPlayers={b,c}
+for _,view in ipairs({{27,4,30},{92,12,40},{120,12,90}}) do
+    cam.distancetarget,cam.zoomstep,cam.mindistpitch=unpack(view)
+    rpc("b","") tick()
+    control[12](true) control[12](false)
+    assert(cam.distancetarget==view[1]+view[2])
+    for _,id in ipairs({"c","@c","c"}) do
+        rpc(id,"") tick()
+        assert(cam.distancetarget==view[1]+view[2] and cam.mindistpitch==view[3])
+    end
+    cam.headingtarget=135
+    rpc("","")
+    assert(cam.distancetarget==view[1]+view[2] and cam.headingtarget==135)
+end
+assert(defaults==0 and offsetResets==12)
+print("PASS native and custom zoom, pitch, heading through focus handoffs")
+rpc("b","") tick()
+local story={id="story",source=ThePlayer}
+fp.current_focus=story
+local dist=cam.distancetarget
+control[11](true)
+assert(cam.distancetarget==dist,"story consumed spectator zoom")
+fp.current_focus=active
+cam.CanControl=no
+control[11](true)
+cam.CanControl=yes
+pc.IsEnabled=yes
+control[11](true)
+pc.IsEnabled=function() return false,true end
+control[11](true)
+pc.IsEnabled=no
+hud.controls={craftingmenu={focus=true}}
+control[11](true)
+assert(cam.distancetarget==dist)
+fp.current_focus=story
+rpc("","")
+assert(fp.current_focus==story and offsetResets==12)
+print("PASS cinematic priority, blocked input and native control ownership")
+hud.controls=nil
+rpc("b","") tick()
+cam.distancetarget,cam.mindistpitch,cam.maxdist=157,87,197
+cam.zoomstep=13
+control[11](true)
+assert(cam.distancetarget==144)
+local held=active
+b.IsValid=no
+AllPlayers={}
+tick()
+assert(held.target==ThePlayer and held.target:IsValid())
+update(held)
+AllPlayers={replacement}
+tick()
+assert(active.redirecttarget==replacement)
+rpc("","revoked")
+assert(cam.distancetarget==144 and cam.mindistpitch==87 and cam.maxdist==197 and cam.zoomstep==13)
+assert(not tick and not fp.current_focus and defaults==0)
+print("PASS live lens changes survive replication gap, rebind and revocation")
+
+AllPlayers={replacement,c}
+local cycleStart=offsetResets
+for i=1,100 do
+    rpc("b","") tick()
+    control[11](true)
+    rpc("c","") tick()
+    control[12](true)
+    rpc("","")
+    assert(not tick and not fp.current_focus and cam.distancetarget==144)
+end
+assert(defaults==0 and offsetResets-cycleStart==200)
+print("PASS 100 enter-switch-exit cycles without view drift or live camera timer")

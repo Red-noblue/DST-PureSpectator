@@ -21,10 +21,10 @@ end
 
 -- Two low-pass stages soften packet steps. Account for FollowCamera's own
 -- linear pan in the third stage, without changing global camera gains.
-local function followOffset()
+local function followOffset(v)
     local ax,az,bx,bz
     return function(dt,params)
-        local x,_,z=params.target.Transform:GetWorldPosition()
+        local x,_,z=v.Transform:GetWorldPosition()
         local cam=G.TheCamera
         local pos=cam.currentpos
         local gain=cam.pangain
@@ -89,12 +89,28 @@ local function track(f,v,free)
         cam:SetOffset(base+off)
         if snap then cam:Snap() end
     end
-    f:StartFocusSource(owner,ns,v,G.math.huge,G.math.huge,1,updater,followOffset())
+    -- Keep the native source alive during replication gaps. The native base
+    -- offset follows redirecttarget, while the updater checks its validity.
+    f:StartFocusSource(owner,ns,owner,G.math.huge,G.math.huge,1,updater,followOffset(v),v)
+end
+
+-- The native stop resets the entire camera when removing its winning
+-- source. Our updater only owns the offset. Relinquish that one source
+-- before unregistering it, leaving zoom, pitch and other sources alone.
+local function release()
+    if not focus or not focus.inst:IsValid() then return end
+    local current=focus.current_focus
+    local cam=G.TheCamera
+    if current and current.source==owner and current.id==ns and cam and cam.SetDefaultOffset then
+        focus.current_focus=nil
+        if cam.target==G.TheFocalPoint and not cam.cutscene then cam:SetDefaultOffset() end
+    end
+    focus:StopFocusSource(owner,ns)
 end
 
 local function reset()
     if timer then timer:Cancel() end
-    if focus and focus.inst:IsValid() then focus:StopFocusSource(owner,ns) end
+    release()
     owner,focus,target,timer = nil,nil,nil,nil
 end
 
@@ -117,7 +133,7 @@ AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump)
         if dx and roam~=false then
             if not free then
                 free = true
-                if focus and focus.inst:IsValid() then focus:StopFocusSource(owner,ns) end
+                release()
                 focus,target = nil,nil
             end
             SendModRPCToServer(GetModRPC(ns,"move"),dx,dz)
@@ -168,10 +184,19 @@ bind(G.KEY_LEFT,-1)
 bind(G.KEY_RIGHT,1)
 
 -- Normal camera controls stop when the server disables character input.
-local function rotate(control,down)
+local function cameraControl(control,down)
     if not down or not owner or owner ~= G.ThePlayer or not ready() then return end
+    local current=focus and focus.current_focus
+    if current and (current.source~=owner or current.id~=ns) then return end
     local pc = owner.components.playercontroller
-    if pc and not pc:IsEnabled() then
+    if not pc or not G.TheCamera or G.TheCamera.cutscene or not G.TheCamera:CanControl() then return end
+    local enabled,blocking=pc:IsEnabled()
+    if enabled or blocking then return end
+    if control==G.CONTROL_ZOOM_IN or control==G.CONTROL_ZOOM_OUT then
+        local controls=owner.HUD.controls
+        if controls and controls.craftingmenu and controls.craftingmenu.focus then return end
+        if control==G.CONTROL_ZOOM_IN then G.TheCamera:ZoomIn() else G.TheCamera:ZoomOut() end
+    else
         if (control == G.CONTROL_ROTATE_LEFT) ~= G.Profile:GetInvertCameraRotation() then
             pc:RotLeft()
         else
@@ -179,5 +204,10 @@ local function rotate(control,down)
         end
     end
 end
-G.TheInput:AddControlHandler(G.CONTROL_ROTATE_LEFT,function(down) rotate(G.CONTROL_ROTATE_LEFT,down) end)
-G.TheInput:AddControlHandler(G.CONTROL_ROTATE_RIGHT,function(down) rotate(G.CONTROL_ROTATE_RIGHT,down) end)
+local function bindControl(control)
+    G.TheInput:AddControlHandler(control,function(down) cameraControl(control,down) end)
+end
+bindControl(G.CONTROL_ROTATE_LEFT)
+bindControl(G.CONTROL_ROTATE_RIGHT)
+bindControl(G.CONTROL_ZOOM_IN)
+bindControl(G.CONTROL_ZOOM_OUT)
