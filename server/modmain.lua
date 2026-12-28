@@ -170,15 +170,36 @@ local function warned(p)
     end
 end
 
-local function risk(p,entering)
-    local c = p.components
+-- Seasonal targets are private to the native spawners. A player picked
+-- before entering spectator mode would carry that spawn to the camera.
+local function seasonalWarning(timer,key)
+    if not timer or not timer.GetTimeLeft or not timer.IsPaused or timer:IsPaused(key) then return false end
+    local left=timer:GetTimeLeft(key)
+    return left~=nil and left<=60
+end
+
+local houndMessage="猎犬预警或袭击期间暂停观战"
+local function houndRisk()
     local h = G.TheWorld.components and G.TheWorld.components.hounded
+    return h and (h:GetWarning() or h:GetAttacking())
+end
+
+local function inCharlieArena(p)
+    local x,y,z=p.Transform:GetWorldPosition()
+    return G.TheWorld.Map:IsPointInCharlieBossArena(x,y,z)
+end
+
+local function risk(p,entering)
+    local c=p.components
     if entering then
+        local timer=G.TheWorld.components and G.TheWorld.components.worldsettingstimer
+        if seasonalWarning(timer,"deerclops_timetoattack") then return "独眼巨鹿即将来袭，请稍后再观战" end
+        if seasonalWarning(timer,"bearger_timetospawn") then return "熊獾即将来袭，请稍后再观战" end
+        if houndRisk() or (p._pss_houndUntil or 0)>G.GetTime() then return houndMessage end
         if warned(p) then return "蚁狮塌陷预警中，暂不能观战" end
         local x,_,z=p.Transform:GetWorldPosition()
         if conflict(nearby(x,z),x,z) then return "请先离开首领技能范围再观战" end
     end
-    if h and (h:GetWarning() or h:GetAttacking()) then return "猎犬预警或袭击期间暂停观战" end
     if hasFollowers(c) then return "有随从或宠物跟随，暂不能观战" end
     if lit(p) or p:HasTag("HASHEATER") or p:HasTag("fire") then return "角色正在发光、燃烧或散热，暂不能观战" end
     local inv = c.inventory
@@ -275,11 +296,20 @@ local function stop(p, msg)
     if msg and not p._despawning then reply(p,nil,msg) end
 end
 
+local function returnReason(p,s)
+    if houndRisk() then return houndMessage end
+    if alive(p) and (inCharlieArena(p) or (not s.free and alive(s.target) and inCharlieArena(s.target))) then
+        return "暗影女王战场禁止观战，已返回原位"
+    end
+end
+
 -- A direction is the only movement input. Distance is budgeted on the
 -- server clock, so a burst of packets cannot accelerate the observer.
 AddModRPCHandler(ns,"move",function(p,dx,dz)
     local s = sessions[p]
     if not s or warned(p) or not rules.roam or G.type(dx) ~= "number" or G.type(dz) ~= "number" then return end
+    local danger=returnReason(p,s)
+    if danger then return stop(p,danger) end
     local length = G.math.sqrt(dx*dx+dz*dz)
     if not (length > .001 and length <= 2) then return end
     local now = G.GetTime()
@@ -303,6 +333,8 @@ end)
 local function follow(p)
     local s = sessions[p]
     if not s then return end
+    local danger=returnReason(p,s)
+    if danger then return stop(p,danger) end
     if not alive(p) or not p.components.health:IsInvincible() or (not s.free and not eligible(s.target,true)) then
         stop(p,"观战结束，已返回原位")
         return
@@ -395,6 +427,8 @@ local function request(p,step,id)
     local s = sessions[p]
     if step=="exit" or (s and step==0) then return stop(p,"已返回原位") end
     if not alive(p) then return end
+    local danger=s and returnReason(p,s)
+    if danger then return stop(p,danger) end
     if s and warned(p) then return notice(p,"蚁狮塌陷锁定，暂不能移动") end
     if step==2 then
         if not s or not s.free then return end
@@ -434,6 +468,7 @@ local function request(p,step,id)
         return sync(p,sessions[p],"自由观战")
     elseif step=="watch" or step=="jump" then
         t=find(id)
+        if alive(t) and inCharlieArena(t) then return notice(p,"目标位于暗影女王战场，暂不能观战") end
         if t==p or not eligible(t) then return notice(p,"目标已离线或当前不可观战") end
     else
         t=choose(p,s and s.target,step)
@@ -479,6 +514,12 @@ AddPlayerPostInit(function(p)
         return despawn(inst,...)
     end
     local function died(inst) stop(inst,"角色状态改变，已退出观战") end
+    -- Includes delayed individual warnings, which may not set the global flag.
+    p:ListenForEvent("houndwarning",function(inst)
+        -- Private warning pulses can be up to nine seconds apart.
+        if not houndRisk() then inst._pss_houndUntil=G.GetTime()+10 end
+        stop(inst,houndMessage)
+    end)
     p:ListenForEvent("death",died)
     p:ListenForEvent("ms_becameghost",died)
     p:ListenForEvent("onremove",function(inst) sessions[inst] = nil policy.forget(inst) end)

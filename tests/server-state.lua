@@ -27,7 +27,7 @@ local function player(id,x)
     local p={userid=id,x=x,IsValid=yes,GetCurrentPlatform=no,sg={HasStateTag=no},
         entity={IsVisible=yes,GetParent=no},ClearBufferedAction=noop,
         HasTag=function(s,k) return s[k] end,AddTag=function(s,k) s[k]=true end,
-        RemoveTag=function(s,k) s[k]=nil end,ListenForEvent=noop,
+        RemoveTag=function(s,k) s[k]=nil end,events={},ListenForEvent=function(s,k,f) s.events[k]=f end,
         OnDespawn=noop,Hide=noop,Show=noop,GetSaveRecord=function(s) return {x=s.x,puid=1},"refs" end}
     p.Transform={GetWorldPosition=function() return p.x,0,0 end}
     p.Physics={Teleport=function(_,v) p.x=v p.warps=(p.warps or 0)+1 end,Stop=noop,SetActive=noop}
@@ -385,3 +385,65 @@ other:update()
 assert(not other.update and other.x==90)
 TUNING=nil
 print("PASS tuned summon radius, stable origin and over-limit exit")
+
+TheSim.FindEntities=function() return {} end
+local timers,paused={},false
+local hounds={GetWarning=no,GetAttacking=no}
+TheWorld.components={hounded=hounds,worldsettingstimer={
+    GetTimeLeft=function(_,key) return timers[key] end,
+    IsPaused=function() return paused end,
+}}
+for _,key in ipairs({"deerclops_timetoattack","bearger_timetospawn"}) do
+    timers[key]=60
+    act(other,"watch","host") assert(not other.update)
+    timers[key]=0
+    act(other,"free") assert(not other.update)
+    paused=true
+    act(other,"free") assert(other.update)
+    act(other,"exit")
+    paused=false
+    timers[key]=61
+    act(other,"watch","host") assert(other.update)
+    timers[key]=10
+    other:update() assert(other.update)
+    act(other,"exit")
+    timers[key]=nil
+end
+act(other,"watch","host")
+assert(other.x==host.x)
+hounds.GetWarning=yes
+other:update() assert(not other.update and other.x==90)
+hounds.GetWarning=no
+act(other,"free")
+other.events.houndwarning(other)
+assert(not other.update and other.x==90)
+act(other,"free") assert(not other.update)
+now=now+8
+other.events.houndwarning(other)
+now=now+7
+act(other,"free") assert(not other.update)
+now=now+2
+act(other,"watch","host")
+hounds.GetAttacking=yes
+move(other,1,0) assert(not other.update and other.x==90)
+hounds.GetAttacking=no
+act(other,"watch","host")
+local prior=other.x
+host.x=prior+8
+m.IsPointInCharlieBossArena=function(_,x) return x==prior end
+other:update() assert(not other.update and other.x==90)
+m.IsPointInCharlieBossArena=function(_,x) return x==host.x end
+act(other,"free")
+act(other,"jump","host") assert(other.update and other.x==90)
+act(other,"exit")
+m.IsPointInCharlieBossArena=no
+for _,action in ipairs({"jump","move"}) do
+    act(other,"watch","host")
+    local here=other.x
+    host.x=here+8
+    m.IsPointInCharlieBossArena=function(_,x) return x==here end
+    if action=="move" then move(other,1,0) else act(other,"jump","host") end
+    assert(not other.update and other.x==90)
+    m.IsPointInCharlieBossArena=no
+end
+print("PASS seasonal timer boundaries, hound warning and attack, Charlie arena transitions")
