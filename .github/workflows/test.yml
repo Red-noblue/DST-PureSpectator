@@ -20,7 +20,8 @@ jobs:
       - run: lua5.1 tests/soak-run.lua
       - run: lua5.1 tests/server-isolation.lua
       - run: lua5.1 tests/server-snapshot.lua
-      - run: lua5.1 tests/soak-panel-run.lua
+      - run: lua5.1 tests/soak-run.lua panel
+      - run: lua5.1 tests/soak-run.lua recovery
       - run: lua5.1 tests/nearby-focus.lua
       - run: lua5.1 tests/bookmark.lua
       - run: lua5.1 tests/server-domain.lua
