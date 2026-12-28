@@ -18,3 +18,4 @@ jobs:
       - run: lua5.1 tests/server-config.lua
       - run: lua5.1 tests/server-cost.lua
       - run: lua5.1 tests/soak-run.lua
+      - run: lua5.1 tests/server-isolation.lua

@@ -237,11 +237,17 @@ end
 local function mute(s,obj,key,value)
     if obj and G.type(obj[key])=="function" then
         local old = G.rawget(obj,key)
-        local replacement = function() return value end
+        local original,muted=obj[key],true
+        local function replacement(...)
+            if muted then return value end
+            return original(...)
+        end
         obj[key] = replacement
         s.undo[#s.undo+1] = function()
+            muted=false
             if obj[key]==replacement then obj[key]=old end
         end
+        return replacement
     end
 end
 
@@ -262,9 +268,11 @@ local function isolate(p,s)
     end
     mute(s,c.sanityaura,"GetAura",0)
     mute(s,c.sanityaura,"GetBaseAura",0)
-    mute(s,c.globalposition,"OnUpdate")
-    mute(s,c.maprevealer,"RevealMapToPlayer")
+    s.gps,s.revealer=c.globalposition,c.maprevealer
+    s.gpsUpdate=mute(s,s.gps,"OnUpdate")
+    s.reveal=mute(s,s.revealer,"RevealMapToPlayer")
     local map = p.player_classified and p.player_classified.MapExplorer
+    s.map=map
     if map then
         map:EnableUpdate(false)
         s.undo[#s.undo+1] = function()
@@ -343,6 +351,15 @@ end
 
 local function returnReason(p,s)
     if houndRisk() then return houndMessage end
+    -- A new publisher could send the hidden body's position. Stop without
+    -- overwriting the new component or another mod's replacement method.
+    local c=p.components
+    if c.globalposition~=s.gps or c.maprevealer~=s.revealer
+        or (s.gps and s.gps.OnUpdate~=s.gpsUpdate)
+        or (s.revealer and s.revealer.RevealMapToPlayer~=s.reveal)
+        or (p.player_classified and p.player_classified.MapExplorer)~=s.map then
+        return "地图共享组件已变更，已结束观战"
+    end
     if alive(p) and (inCharlieArena(p) or (not s.free and alive(s.target) and inCharlieArena(s.target))) then
         return "暗影女王战场禁止观战，已返回原位"
     end
