@@ -1,5 +1,13 @@
 # Changelog · 更新记录
 
+## 0.7.0-dev · Unreleased · 尚未发布
+
+- Keep zoom and rotation across focus changes. 交接镜头时保留缩放与朝向。
+- Recheck event zones, boss ranges and landing terrain. 检查事件场地、首领范围及归位地形。
+- Reject stale timeout messages and isolate recovery failures. 忽略过期同步超时，分步恢复角色状态。
+- Recheck permissions on each panel read while skipping unchanged replies. 每次轮询复核权限，确认内容未变时省略重复回复。
+- [Development test guide · 联测指南](docs/acceptance-070.md)
+
 ## 0.6.0 — Public beta · 公开测试版
 
 - Tab shortcut, spectator panel and collapsible HUD. 玩家列表快捷入口、分栏面板和可收起的观战条。

@@ -14,7 +14,11 @@ Spectator managers can stop ordinary sessions and manage access. Only native adm
 
 The host enables one server mod with built-in camera controls. No separate client mod or Global Positions dependency.
 
-V0.7.0 development build only. Hosting and dedicated servers share seven settings. A native admin can restore the current shard’s launch settings without removing grants or managers. The default view uses the game’s own lighting.
+### Development build 0.7.0
+
+Use the same five files from `server/` on each test node. Back up the world before switching builds. A mod that replaces a map publisher can end a session. If the original landing point becomes unsafe, the server looks for nearby land. [Test notes and limitations](docs/acceptance-070.md)
+
+Hosting and dedicated servers share seven settings. A native admin can restore the current shard’s launch settings without removing grants or managers. The default view uses the game’s own lighting.
 
 ```lua
 configuration_options = {

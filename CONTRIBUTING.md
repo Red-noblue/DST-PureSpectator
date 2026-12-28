@@ -13,9 +13,24 @@ luac5.1 -p server/*.lua
 lua5.1 tests/server-state.lua
 lua5.1 tests/server-camera.lua
 lua5.1 tests/server-panel.lua
+lua5.1 tests/server-config.lua
+lua5.1 tests/server-cost.lua
+lua5.1 tests/soak-run.lua
+lua5.1 tests/server-isolation.lua
+lua5.1 tests/server-snapshot.lua
+lua5.1 tests/soak-run.lua panel
+lua5.1 tests/soak-run.lua recovery
+lua5.1 tests/nearby-focus.lua
+lua5.1 tests/bookmark.lua
+lua5.1 tests/server-domain.lua
+lua5.1 tests/server-cleanup.lua
 ```
 
 Windows users can use Lua 5.1's lua.exe and check each file separately with luac.exe. No Steam account is needed for these tests.
+
+The three soak commands above run accelerated replays. See [timing and limitations](docs/compatibility-070.md) for paced mode. Experimental scripts stay outside the server package.
+
+三组耐久测试默认加速执行。真实计时方法见[复跑说明](docs/compatibility-070.md)。实验目录不随模组分发。
 
 ## Multiplayer checks · 双人验证
 
