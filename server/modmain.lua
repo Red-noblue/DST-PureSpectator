@@ -634,7 +634,8 @@ AddModRPCHandler(ns,"panel",function(p,op,id,version)
     if p._pss_edit and now<p._pss_edit then return end
     p._pss_edit=now+.2
     local v=find(id)
-    if op=="save" and policy.configure(p,version,id) then
+    if (op=="save" and policy.configure(p,version,id))
+        or (op=="reset" and policy.restoreDefaults(p,version)) then
         for _,player in G.ipairs(G.AllPlayers) do
             local s=sessions[player]
             if s then
@@ -643,7 +644,7 @@ AddModRPCHandler(ns,"panel",function(p,op,id,version)
                 if sessions[player] then sync(player,s) end
             end
         end
-        notice(p,"已保存当前分片的观战设置")
+        notice(p,op=="reset" and "已恢复服务器默认设置" or "已保存当前分片的观战设置")
     elseif op=="stop" and v and v~=p and policy.rank(p)>policy.rank(v)
         and sessions[v] and sessions[v].serial==version then
         stop(v,"管理员已结束本次观战，权限保留")

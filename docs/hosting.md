@@ -15,7 +15,10 @@ Merge this entry into the existing return table of each shard's `modoverrides.lu
 ```lua
 ["workshop-3864144182"] = {
     enabled = true,
-    configuration_options = { admins = "grant", speed = 10 },
+    configuration_options = {
+        admins = "grant", roam = true, ocean = true, jump = true,
+        speed = 10, limit = 0, notify = false,
+    },
 },
 ```
 
@@ -30,6 +33,22 @@ Roaming speed · 自由移动速度可选 6、10 或 15，默认 10。
 Use Tab → player actions → Grant or Revoke. Chat alternatives are `/oballow <userID>` and `/obdeny <userID>`. Revocation ends active viewing. Temporary grants expire on disconnect, shard transfer or restart. Use the permissions tab for persistent grants. Saved settings and roles are shard-local and roll back with the world.
 
 管理员按 Tab 选择同分片玩家，通过玩家操作菜单授予或撤销观战。撤销立即结束观战。临时授权在离线、切换分片或重启后失效。在权限管理页可长期授权，设置和长期权限按分片保存并随世界回档。无需把观战者设为服务器管理员。
+
+V0.7.0 development build only. Hosting and dedicated servers share seven settings. A native admin can restore the current shard’s launch settings without removing grants or managers. The default view uses the game’s own lighting.
+
+仅适用于 V0.7.0 开发版。建房和专服共用七项设置。原生管理员可以恢复本分片的开服设置，保留授权和管理员身份。视野沿用原生光照。
+
+| Key | Effect · 作用 |
+| --- | --- |
+| roam | Free movement · 自由移动 |
+| ocean | Sea access subject to platform and arena restrictions · 海上移动，仍受船只及场地限制 |
+| jump | Jump to a player in free mode · 自由观战时传送到目标 |
+| notify | Notify the target · 被观战通知 |
+| limit | 0 = unlimited · 不限人数。1 / 2 / 3 / 4 / 5 / 6 / 8 / 10 / 12 / 16 / 32 |
+
+Only values differing from launch settings are saved per shard. A missing field inherits the next launch value. A saved false remains false. Confirm Restore in Server Settings to clear overrides immediately. Players who lose access return to normal play.
+
+分片只保存与开服配置不同的字段。旧存档缺少的字段继承新开服值，已保存的 false 保持关闭。在「服务器设置」中确认「恢复开服设置」后立即清除本分片规则覆盖，失去资格的观战者会退出观战。
 
 ## Local testing · 本地测试
 

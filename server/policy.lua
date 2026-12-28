@@ -17,13 +17,24 @@ local function valid(k,v)
     end
     return false
 end
+for _,key in G.ipairs({"roam","ocean","jump","limit","notify"}) do
+    local value=GetModConfigData(key)
+    if valid(key,value) then defaults[key]=value end
+end
 local rules, permanent, managers, temporary = {}, {}, {}, {}
 local revision = 0
+local function copy(t)
+    local result={}
+    if G.type(t)=="table" then
+        for k,v in G.pairs(t) do result[k]=v end
+    end
+    return result
+end
 local function load(data)
-    permanent, managers, temporary = data.permanent or {}, data.managers or {}, {}
+    permanent, managers, temporary = copy(data.permanent), copy(data.managers), {}
     for k,v in G.pairs(defaults) do
         rules[k] = v
-        if data.rules and valid(k,data.rules[k]) then rules[k] = data.rules[k] end
+        if G.type(data.rules)=="table" and valid(k,data.rules[k]) then rules[k] = data.rules[k] end
     end
     revision = 0
 end
@@ -37,7 +48,7 @@ AddPrefabPostInit("world", function(world)
         for k,v in G.pairs(rules) do
             if v ~= defaults[k] then overrides[k] = v end
         end
-        data.purespectator06 = {rules=overrides,permanent=permanent,managers=managers}
+        data.purespectator06 = {rules=overrides,permanent=copy(permanent),managers=copy(managers)}
         if save then return save(w,data,...) end
     end
     world.OnLoad = function(w,data,...)
@@ -99,6 +110,12 @@ local function configure(actor,version,token)
     revision = revision+1
     return true
 end
-PSSPolicy = {fields=fields,pack=pack,rank=rank, can=can, grant=grant, change=change, configure=configure,
+local function restoreDefaults(actor,version)
+    if rank(actor)~=2 or version~=revision then return false end
+    for k,v in G.pairs(defaults) do rules[k]=v end
+    revision=revision+1
+    return true
+end
+PSSPolicy = {restoreDefaults=restoreDefaults,fields=fields,pack=pack,rank=rank, can=can, grant=grant, change=change, configure=configure,
     rules=rules, defaults=defaults, choices=choices, version=function() return revision end,
     forget=function(p) temporary[p]=nil end}

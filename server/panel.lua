@@ -267,8 +267,11 @@ function Panel:Settings()
         button(b,"重新载入",140,-195,196,function() self.draft=nil self:Draw() end)
     else
         button(b,"恢复开服设置",-140,-195,220,function()
-            self.draft=copy(PSSPolicy.defaults)
-            self:Draw()
+            local version=self.base
+            ask("恢复服务器默认配置","清除本分片的设置覆盖，保留授权和管理员。失去资格的玩家将退出观战。",function()
+                self.saving=true
+                send("panel","reset","",version)
+            end)
         end)
         button(b,"保存设置",140,-195,220,function()
             local version=self.base
@@ -398,14 +401,24 @@ local function attach()
     if not bar then
         bar=add(root,Widget("PureSpectatorBar"),0,-33)
         local widget=bar
-        bar.inst:DoPeriodicTask(.15,function()
+        local lastY=-33
+        local function refresh()
             if bar~=widget then return end
+            -- Epic Healthbar shares top_root. Move our controls only.
+            local boss=hud.controls and hud.controls.epichealthbar
+            local y=boss and boss.IsVisible and boss:IsVisible() and -133 or -33
+            if lastY~=y then
+                bar:SetPosition(0,y)
+                lastY=y
+            end
             if G.TheFrontEnd:GetActiveScreen()==hud and not hud:HasInputFocus() then
                 bar:Show()
             else
                 bar:Hide()
             end
-        end)
+        end
+        refresh()
+        bar.inst:DoPeriodicTask(.15,refresh)
     end
     drawBar()
 end

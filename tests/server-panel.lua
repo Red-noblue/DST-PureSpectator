@@ -5,8 +5,8 @@ local hooks,handlers,commands={},{},{}
 function AddClassPostConstruct(name,fn) hooks[name]=fn end
 function AddClientModRPCHandler(_,name,fn) handlers[name]=fn end
 function AddUserCommand(name,def) commands[name]=def end
-local sent
-function SendModRPCToServer(...) sent={...} end
+local sent,reads=nil,0
+function SendModRPCToServer(...) sent={...} if sent[2]=="read" then reads=reads+1 end end
 function GetModRPC(_,name) return name end
 function GetTime() return 10 end
 json={decode=function(t) return t end}
@@ -23,7 +23,7 @@ function Class(base,init)
 end
 local W=Class({},function(self)
     self.children={}
-    self.inst={DoPeriodicTask=noop,IsValid=yes}
+    self.inst={DoPeriodicTask=function(s,dt,f) s.refresh=f end,IsValid=yes}
 end)
 function W:AddChild(v) self.children[#self.children+1]=v v.parent=self return v end
 function W:SetPosition(x,y) self.x,self.y=x,y end
@@ -57,7 +57,7 @@ end
 package.loaded["widgets/redux/templates"]={ScreenRoot=W,CurlyWindow=function(x,y) assert(x==940*(5/6) and y==425) return W() end,BackgroundTint=W,StandardButton=button}
 for _,s in ipairs({"widget","screen","text","playerbadge"}) do package.loaded["widgets/"..s]=W end
 package.loaded["screens/redux/popupdialog"]=function(_,_,buttons) return {accept=buttons[1].cb} end
-local hud={controls={top_root=W()}}
+local hud={HasInputFocus=noop,controls={top_root=W()}}
 ThePlayer={HUD=hud,userid="self",DoTaskInTime=function(_,_,fn) fn() end}
 TheNet={IsDedicated=function() return false end,GetClientTableForUser=function(_,id) return {name=id} end}
 local current=hud
@@ -114,10 +114,33 @@ find(current,">").click()
 find(current,"保存设置").click()
 current.accept()
 assert(sent[2]=="save" and sent[3]=="BAAABAA" and sent[4]==3)
+handlers.panel(admin)
+find(current,"恢复开服设置").click()
+assert(sent[2]=="save")
+current.accept()
+assert(sent[2]=="reset" and sent[3]=="" and sent[4]==3)
+local start=reads
+for i=1,60 do current:OnUpdate(1) end
+assert(reads-start==30)
+local background=current
+current=hud
+for i=1,60 do background:OnUpdate(1) end
+assert(reads-start==30)
+current=background
+print("PASS reset confirmation, 30 foreground polls/minute and zero while obscured")
 handlers.panel(data)
 assert(not find(current,"服务器设置"))
 current:Close()
 PSSView.state("one",true,true)
+local bar=hud.controls.top_root.children[1]
+assert(bar.y==-33)
+hud.controls.epichealthbar=W()
+bar.inst.refresh()
+assert(bar.y==-133 and not hud.controls.epichealthbar.y)
+hud.controls.epichealthbar:Hide()
+bar.inst.refresh()
+assert(bar.y==-33)
+print("PASS optional boss HUD clearance and restoration")
 find(hud.controls.top_root,"自由移动").click()
 assert(sent[2]=="free")
 PSSView.state("@one",true,true)

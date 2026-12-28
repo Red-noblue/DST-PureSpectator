@@ -14,6 +14,15 @@ Spectator managers can stop ordinary sessions and manage access. Only native adm
 
 The host enables one server mod with built-in camera controls. No separate client mod or Global Positions dependency.
 
+V0.7.0 development build only. Hosting and dedicated servers share seven settings. A native admin can restore the current shard’s launch settings without removing grants or managers. The default view uses the game’s own lighting.
+
+```lua
+configuration_options = {
+    admins = "grant", roam = true, ocean = true, jump = true,
+    speed = 10, limit = 0, notify = false,
+},
+```
+
 ![Server settings with example values, shown in Chinese](assets/settings-060.png)
 
 ## Get started

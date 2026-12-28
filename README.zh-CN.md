@@ -14,6 +14,15 @@
 
 房主启用一个包含镜头控制的服务端模组即可，无需独立客户端版或全球定位。
 
+仅适用于 V0.7.0 开发版。建房和专服共用七项设置。原生管理员可以恢复本分片的开服设置，保留授权和管理员身份。视野沿用原生光照。
+
+```lua
+configuration_options = {
+    admins = "grant", roam = true, ocean = true, jump = true,
+    speed = 10, limit = 0, notify = false,
+},
+```
+
 ![服务器设置面板示例，图中为管理员调整后的配置](assets/settings-060.png)
 
 ## 开始使用
