@@ -110,6 +110,7 @@ AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump)
     cameraRoam = roam
     -- Arrival of the control message can precede replication of the target.
     waitRelease=true
+    local missingSince
     timer = owner:DoPeriodicTask(2*G.FRAMES,function()
         if owner ~= G.ThePlayer then reset() return end
         local dx,dz = direction()
@@ -131,9 +132,10 @@ AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump)
             end
             return
         end
-        if target and target:IsValid() and target.userid==id and focus==point.components.focalpoint then return end
+        if target and target:IsValid() and target.userid==id and focus==point.components.focalpoint then missingSince=nil return end
         for _,v in G.ipairs(G.AllPlayers) do
             if v.userid == id and v:IsValid() then
+                missingSince=nil
                 local f = point.components.focalpoint
                 if f and (target ~= v or focus ~= f) then
                     focus,target = f,v
@@ -141,6 +143,11 @@ AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump)
                 end
                 return
             end
+        end
+        missingSince=missingSince or G.GetTime()
+        if G.GetTime()-missingSince>=8 then
+            reset()
+            SendModRPCToServer(GetModRPC(ns,"request"),"missing",id)
         end
     end,0)
 end)

@@ -62,9 +62,12 @@ a._pss_next=nil request(a,1) assert(a.x==100)
 local save,refs=a:GetSaveRecord()
 assert(save.x==0 and not save.puid and refs=="refs")
 c.dead=true a:update()
+assert(a.update and state=="@")
+request(a,"exit")
 assert(not a.update and a.x==0 and a.notarget and a.components.health.invincible and state=="")
 a._pss_next=nil request(a,0) assert(a.x==450)
 a:OnDespawn() assert(a.x==0 and not a.update)
+a._pss_departed=nil -- reuse the fixture as a fresh player for the next test
 print("PASS follow, switch, save, target death, despawn, prior states")
 local m=TheWorld.Map
 m.GetVirtualRoomSetNameAtPoint=function(_,x) return x>400 and "atrium" or nil end
@@ -157,6 +160,7 @@ actions.obdeny.serverfn(who,host) assert(not guest.update and guest.x==0)
 ask() assert(not guest.update)
 actions.oballow.serverfn(who,host)
 guest:OnDespawn()
+guest._pss_departed=nil -- expiry must be checked independently of departure
 ask() assert(not guest.update)
 print("PASS player menu, server permissions, revoke and session expiry")
 -- Whole-world settings, session identities and role transitions.
@@ -275,7 +279,7 @@ sink() now=now+7 other:update()
 assert(not other.update and other.x==90)
 surface()
 sink() host.dead=true other:update()
-assert(not other.update)
+assert(other.update) act(other,"exit")
 host.dead=false surface()
 sink() m.IsPointInCharlieBossArena=yes other:update()
 assert(not other.update)
@@ -447,3 +451,53 @@ for _,action in ipairs({"jump","move"}) do
     m.IsPointInCharlieBossArena=no
 end
 print("PASS seasonal timer boundaries, hound warning and attack, Charlie arena transitions")
+
+act(other,"watch","host")
+m.IsOceanAtPoint=function(_,x) return x==90 end
+local record=other:GetSaveRecord()
+assert(record.x==92 and not record.puid and other.x==host.x)
+act(other,"exit")
+assert(other.x==92 and not other.update)
+m.IsOceanAtPoint=no
+other.x=90
+act(other,"watch","host")
+act(other,"missing","guest") assert(other.update)
+act(other,"missing","host") assert(not other.update and other.x==90)
+act(other,"watch","host")
+host.IsValid=no
+other:update()
+assert(other.update and other.x==host.x)
+host.IsValid=yes host.x=host.x+20 other:update()
+assert(other.x~=host.x)
+act(other,"exit")
+act(other,"watch","host")
+host.dead=true
+m.GetPlatformAtPoint=function(_,x) return x==host.x end
+other:update()
+assert(not other.update and other.x==90)
+host.dead=false m.GetPlatformAtPoint=no
+act(other,"watch","host")
+host:OnDespawn({worldid="secondary"})
+other:update()
+assert(other.update)
+other:OnDespawn() other:OnDespawn()
+assert(not other.update and other.x==90 and not other.pss_watching)
+print("PASS fallback landing, snapshot, stale timeout, lost target, unsafe platform, migration and repeated cleanup")
+
+other._pss_departed=nil
+AllPlayers={other,host}
+host._pss_departed=nil
+act(other,"free")
+local calls=0
+TheWorld.components.playerspawner={GetAnySpawnPoint=function() calls=calls+1 return 500,0,0 end}
+m.IsPassableAtPoint=function(_,x) return x==500 end
+assert(other:GetSaveRecord().x==500 and other:GetSaveRecord().x==500)
+act(other,"exit")
+assert(other.x==500 and calls==1)
+m.IsPassableAtPoint=yes
+act(other,"free")
+assert(other.update)
+local token=PSSPolicy.pack({access="admin",roam=true,ocean=true,jump=true,speed=10,limit=0,notify=false})
+panel(host,"save",token,version())
+assert(not other.update and other.x==500)
+print("PASS cached emergency spawn and immediate rule revocation before next scan")

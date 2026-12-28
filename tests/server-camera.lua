@@ -1,4 +1,6 @@
 GLOBAL=_G
+local now=0
+function GetTime() return now end
 FRAMES=1/30
 KEY_SPACE=6
 CONTROL_MOVE_RIGHT,CONTROL_MOVE_LEFT,CONTROL_MOVE_DOWN,CONTROL_MOVE_UP=7,8,9,10
@@ -195,3 +197,9 @@ tick()
 assert(active.target==replacement and TheCamera.currentpos.x==x)
 rpc("","")
 print("PASS missing entity, same-user rebind")
+AllPlayers={}
+step=nil
+rpc("b","") tick()
+now=7.99 tick() assert(tick and not step)
+now=8 tick() assert(not tick and step=="missing")
+print("PASS finite replication wait and exit request")

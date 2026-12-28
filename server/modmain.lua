@@ -118,7 +118,7 @@ local function inTransit(sg)
 end
 
 local function eligible(p,following)
-    return alive(p) and not sessions[p] and not p:HasTag("pss_watching")
+    return alive(p) and not p._pss_departed and not sessions[p] and not p:HasTag("pss_watching")
         and (p.entity:IsVisible() or (following and inTransit(p.sg)))
         and position(p) ~= nil
 end
@@ -275,6 +275,44 @@ local function sync(p,s,msg)
     reply(p,s.free and ("@"..id) or id,msg or "")
 end
 
+-- Never save a camera coordinate. Recheck terrain on each snapshot and exit.
+local function returnLand(x,z)
+    local m=G.TheWorld.Map
+    return safePoint(x,z) and not m:IsOceanAtPoint(x,0,z)
+        and (not m.IsPointNearHole or not m:IsPointNearHole(G.Vector3(x,0,z)))
+end
+
+local function landing(s)
+    if returnLand(s.x,s.z) then return s.x,s.y,s.z end
+    for _,r in G.ipairs({2,4,8,16,32}) do
+        for i=0,15 do
+            local angle=i*G.math.pi/8
+            local x,z=s.x+r*G.math.cos(angle),s.z+r*G.math.sin(angle)
+            if returnLand(x,z) then return x,0,z end
+        end
+    end
+    -- Scatter worlds rotate their spawn list. Reuse the first valid fallback.
+    if s.fallback and returnLand(s.fallback.x,s.fallback.z) then
+        return s.fallback.x,s.fallback.y,s.fallback.z
+    end
+    local spawn=G.TheWorld.components and G.TheWorld.components.playerspawner
+    if spawn then
+        local x,y,z=spawn:GetAnySpawnPoint()
+        if x and z and returnLand(x,z) then
+            s.fallback={x=x,y=y,z=z}
+            return x,y,z
+        end
+    end
+    return s.x,s.y,s.z
+end
+
+local function returnPoint(s)
+    local ok,x,y,z=G.pcall(landing,s)
+    if ok then return x,y,z end
+    G.print("[PureSpectator] return terrain unavailable",x)
+    return s.x,s.y,s.z
+end
+
 local function stop(p, msg)
     local s = sessions[p]
     if not s then return end
@@ -282,7 +320,9 @@ local function stop(p, msg)
     if s.task then s.task:Cancel() end
     if not p:IsValid() then return end
     local c = p.components
-    p.Physics:Teleport(s.x,s.y,s.z)
+    local x,y,z=returnPoint(s)
+    p.Physics:Teleport(x,y,z)
+    if msg and (x~=s.x or z~=s.z) then msg="原落点已不可用，已在其他陆地结束观战" end
     for _,undo in G.ipairs(s.undo) do
         local ok,err = G.pcall(undo)
         if not ok then G.print("[PureSpectator] restore failed",err) end
@@ -330,16 +370,26 @@ AddModRPCHandler(ns,"move",function(p,dx,dz)
     end
 end)
 
+local function lostTarget(t)
+    if t._pss_migrating then return "目标正在切换分片" end
+    if not t:IsValid() or t._despawning or t._pss_departed then return "目标已离开当前分片" end
+    if G.IsEntityDeadOrGhost(t) then return "被观战玩家已死亡" end
+end
+
 local function follow(p)
     local s = sessions[p]
     if not s then return end
     local danger=returnReason(p,s)
     if danger then return stop(p,danger) end
-    if not alive(p) or not p.components.health:IsInvincible() or (not s.free and not eligible(s.target,true)) then
-        stop(p,"观战结束，已返回原位")
+    if not alive(p) or not p.components.health:IsInvincible() then
+        stop(p,"角色保护失效，已返回原位")
         return
     end
-    if G.GetTime() >= s.scan then
+    local lost=not s.free and lostTarget(s.target)
+    if not s.free and not lost and not eligible(s.target,true) then
+        return stop(p,"目标暂不可观战，已返回原位")
+    end
+    if lost or G.GetTime() >= s.scan then
         s.scan = G.GetTime()+.5
         if not policy.can(p) or (s.free and not rules.roam) then
             stop(p,"观战权限或规则已变更") return
@@ -350,6 +400,14 @@ local function follow(p)
         end
         local reason = risk(p,false)
         if reason then stop(p,reason) return end
+    end
+    if lost then
+        local x,_,z=p.Transform:GetWorldPosition()
+        if not rules.roam or not safePoint(x,z) or conflict(nearby(x,z),x,z) then
+            return stop(p,lost.."，已返回原位")
+        end
+        s.target,s.free,s.transitUntil=nil,true,nil
+        sync(p,s,lost.."，已切换为自由观战")
     end
     -- Hold the warning at its current location instead of carrying it to
     -- another player. Keep validating arena boundaries and exit permissions.
@@ -425,6 +483,10 @@ end
 
 local function request(p,step,id)
     local s = sessions[p]
+    if step=="missing" then
+        if s and not s.free and s.target.userid==id then stop(p,"目标同步超时，已返回原位") end
+        return
+    end
     if step=="exit" or (s and step==0) then return stop(p,"已返回原位") end
     if not alive(p) then return end
     local danger=s and returnReason(p,s)
@@ -477,7 +539,7 @@ local function request(p,step,id)
     if rules.notify and (not s or s.target~=t or s.free) then
         notice(t,(p.name or p.userid).." 正在观战你")
     end
-    if s then s.target,s.free=t,false else enter(p,t) end
+    if s then s.target,s.free,s.transitUntil=t,false,nil else enter(p,t) end
     follow(p)
     s=sessions[p]
     if s then
@@ -502,13 +564,15 @@ AddPlayerPostInit(function(p)
         local record,refs = save(inst,...)
         local s = sessions[inst]
         if s then
-            record.x,record.y,record.z = s.x,s.y,s.z
+            record.x,record.y,record.z = returnPoint(s)
             record.puid,record.rx,record.ry,record.rz = nil,nil,nil,nil
         end
         return record,refs
     end
     local despawn = p.OnDespawn
     p.OnDespawn = function(inst,...)
+        inst._pss_departed=true
+        inst._pss_migrating=G.type((...))=="table"
         policy.forget(inst)
         stop(inst)
         return despawn(inst,...)
@@ -574,6 +638,7 @@ AddModRPCHandler(ns,"panel",function(p,op,id,version)
         for _,player in G.ipairs(G.AllPlayers) do
             local s=sessions[player]
             if s then
+                s.scan=0
                 tick(player)
                 if sessions[player] then sync(player,s) end
             end
