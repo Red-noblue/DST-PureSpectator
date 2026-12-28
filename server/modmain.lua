@@ -620,7 +620,8 @@ AddPlayerPostInit(function(p)
     p:ListenForEvent("onremove",function(inst) sessions[inst] = nil policy.forget(inst) end)
 end)
 
-local function snapshot(p)
+local receipt=0
+local function snapshot(p,ack)
     local level = policy.rank(p)
     local data = {rank=level, version=policy.version(), rules=rules, rows={},
         can=policy.can(p), cave=G.TheWorld:HasTag("cave"), active=sessions[p]~=nil}
@@ -640,7 +641,16 @@ local function snapshot(p)
         end
     end
     G.table.sort(data.rows,function(a,b) return a.id<b.id end)
+    -- Always rebuild visibility and permissions. Skip encoding only when this
+    -- player acknowledged this very snapshot. No client can opt out of checks.
+    local last=p._pss_panel
+    local now=G.GetTime()
+    if last and ack==last.data.receipt and now<last.expires
+        and policy.samePanel(last.data,data) then return end
+    receipt=receipt+1
+    data.receipt=G.tostring(receipt)
     SendModRPCToClient(GetClientModRPC(ns,"panel"),p.userid,G.json.encode(data))
+    p._pss_panel={data=data,expires=now+10}
 end
 
 local function roleChange(actor,p,op)
@@ -657,10 +667,14 @@ end
 AddModRPCHandler(ns,"panel",function(p,op,id,version)
     if not p or not p.userid or p._despawning then return end
     local now=G.GetTime()
+    if op=="close" then
+        if p._pss_panel and id==p._pss_panel.data.receipt then p._pss_panel=nil end
+        return
+    end
     if op=="read" then
         if p._pss_read and now<p._pss_read then return end
         p._pss_read=now+.2
-        return snapshot(p)
+        return snapshot(p,id)
     end
     if p._pss_edit and now<p._pss_edit then return end
     p._pss_edit=now+.2

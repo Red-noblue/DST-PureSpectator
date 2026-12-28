@@ -86,7 +86,12 @@ function Panel:Close()
     if G.TheFrontEnd:GetActiveScreen()==self then G.TheFrontEnd:PopScreen(self) end
 end
 function Panel:OnDestroy()
-    if panel==self then panel=nil end
+    if panel==self then
+        panel=nil
+        if self.data and self.data.receipt and G.ThePlayer and G.ThePlayer:IsValid() then
+            send("panel","close",self.data.receipt)
+        end
+    end
     Screen.OnDestroy(self)
 end
 function Panel:OnControl(control,down)
@@ -101,7 +106,7 @@ function Panel:OnUpdate(dt)
     self.refresh=self.refresh-dt
     if self.refresh<=0 and G.TheFrontEnd:GetActiveScreen()==self then
         self.refresh=2
-        send("panel","read")
+        send("panel","read",not self.saving and self.data and self.data.receipt or "")
     end
     if self.clocks then
         for _,c in G.ipairs(self.clocks) do
@@ -116,13 +121,7 @@ function Panel:OnUpdate(dt)
 end
 function Panel:Receive(data)
     local old=self.data
-    local changed=not old or old.version~=data.version or old.rank~=data.rank
-        or old.active~=data.active or old.can~=data.can or #old.rows~=#data.rows
-    for i,r in G.ipairs(data.rows) do
-        local o=old and old.rows[i]
-        if not o or o.id~=r.id or o.available~=r.available or o.serial~=r.serial
-            or o.target~=r.target or o.free~=r.free or o.rank~=r.rank or o.grant~=r.grant then changed=true end
-    end
+    local changed=not PSSPolicy.samePanel(old,data)
     self.data=data
     if not changed and not self.saving then return end
     if self.saving or data.rank<2 then self.draft=nil end

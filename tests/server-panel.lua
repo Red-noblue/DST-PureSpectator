@@ -58,7 +58,7 @@ package.loaded["widgets/redux/templates"]={ScreenRoot=W,CurlyWindow=function(x,y
 for _,s in ipairs({"widget","screen","text","playerbadge"}) do package.loaded["widgets/"..s]=W end
 package.loaded["screens/redux/popupdialog"]=function(_,_,buttons) return {accept=buttons[1].cb} end
 local hud={HasInputFocus=noop,controls={top_root=W()}}
-ThePlayer={HUD=hud,userid="self",DoTaskInTime=function(_,_,fn) fn() end}
+ThePlayer={HUD=hud,IsValid=function() return true end,userid="self",DoTaskInTime=function(_,_,fn) fn() end}
 TheNet={IsDedicated=function() return false end,GetClientTableForUser=function(_,id) return {name=id} end}
 local current=hud
 TheFrontEnd={GetActiveScreen=function() return current end,
@@ -119,18 +119,24 @@ find(current,"恢复开服设置").click()
 assert(sent[2]=="save")
 current.accept()
 assert(sent[2]=="reset" and sent[3]=="" and sent[4]==3)
+admin.receipt="panel42"
+current:OnUpdate(2)
+assert(sent[3]=="")
+handlers.panel(admin)
 local start=reads
 for i=1,60 do current:OnUpdate(1) end
-assert(reads-start==30)
+assert(reads-start==30 and sent[3]=="panel42")
 local background=current
 current=hud
 for i=1,60 do background:OnUpdate(1) end
-assert(reads-start==30)
+assert(reads-start==30 and sent[3]=="panel42")
 current=background
 print("PASS reset confirmation, 30 foreground polls/minute and zero while obscured")
+data.receipt="ordinary"
 handlers.panel(data)
 assert(not find(current,"服务器设置"))
 current:Close()
+assert(sent[2]=="close" and sent[3]=="ordinary")
 PSSView.state("one",true,true)
 local bar=hud.controls.top_root.children[1]
 assert(bar.y==-33)

@@ -116,6 +116,20 @@ local function restoreDefaults(actor,version)
     revision=revision+1
     return true
 end
-PSSPolicy = {restoreDefaults=restoreDefaults,fields=fields,pack=pack,rank=rank, can=can, grant=grant, change=change, configure=configure,
+-- Session clocks advance locally. Everything else displayed in a row, and
+-- the revision guarding settings edits, must match before skipping a redraw.
+local function samePanel(old,data)
+    local changed=not old or old.version~=data.version or old.rank~=data.rank
+        or old.cave~=data.cave or old.active~=data.active or old.can~=data.can or #old.rows~=#data.rows
+    if changed then return false end
+    for i,r in G.ipairs(data.rows) do
+        local o=old and old.rows[i]
+        if not o or o.id~=r.id or o.available~=r.available or o.serial~=r.serial
+            or o.target~=r.target or o.free~=r.free or o.rank~=r.rank or o.grant~=r.grant then return false end
+    end
+    return true
+end
+
+PSSPolicy = {samePanel=samePanel,restoreDefaults=restoreDefaults,fields=fields,pack=pack,rank=rank, can=can, grant=grant, change=change, configure=configure,
     rules=rules, defaults=defaults, choices=choices, version=function() return revision end,
     forget=function(p) temporary[p]=nil end}
