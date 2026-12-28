@@ -291,3 +291,9 @@ for i=1,100 do
 end
 assert(defaults==0 and offsetResets-cycleStart==200)
 print("PASS 100 enter-switch-exit cycles without view drift or live camera timer")
+
+rpc("b","") tick()
+replacement.userid=""
+rpc("","")
+assert(not tick and not fp.current_focus,"empty target ID must not swallow exit")
+print("PASS explicit exit after the target loses its user ID")
