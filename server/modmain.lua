@@ -117,10 +117,15 @@ local function inTransit(sg)
         or (name=="forcetele" and mem.teleport_task~=nil))
 end
 
-local function eligible(p,following)
-    return alive(p) and not p._pss_departed and not sessions[p] and not p:HasTag("pss_watching")
-        and (p.entity:IsVisible() or (following and inTransit(p.sg)))
-        and position(p) ~= nil
+local function targetPoint(p,following)
+    if alive(p) and not p._pss_departed and not sessions[p] and not p:HasTag("pss_watching")
+        and (p.entity:IsVisible() or (following and inTransit(p.sg))) then
+        return position(p)
+    end
+end
+
+local function eligible(p)
+    return targetPoint(p)~=nil
 end
 
 local function choose(p, old, step)
@@ -386,9 +391,6 @@ local function follow(p)
         return
     end
     local lost=not s.free and lostTarget(s.target)
-    if not s.free and not lost and not eligible(s.target,true) then
-        return stop(p,"目标暂不可观战，已返回原位")
-    end
     if lost or G.GetTime() >= s.scan then
         s.scan = G.GetTime()+.5
         if not policy.can(p) or (s.free and not rules.roam) then
@@ -408,6 +410,13 @@ local function follow(p)
         end
         s.target,s.free,s.transitUntil=nil,true,nil
         sync(p,s,lost.."，已切换为自由观战")
+    end
+    -- Resolve the target after risk checks, once for this observer and tick.
+    -- Never cache a boat offset or a permission decision across ticks.
+    local x,z
+    if not s.free then
+        x,z=targetPoint(s.target,true)
+        if not x then return stop(p,"目标暂不可观战，已返回原位") end
     end
     -- Hold the warning at its current location instead of carrying it to
     -- another player. Keep validating arena boundaries and exit permissions.
@@ -434,7 +443,6 @@ local function follow(p)
         return
     end
     s.transitUntil = nil
-    local x,z = position(s.target)
     local px,py,pz = p.Transform:GetWorldPosition()
     if x then x,z=guarded(x,z,px,pz) end
     if not x then stop(p,"首领附近没有安全观战位置，已返回原位") return end
