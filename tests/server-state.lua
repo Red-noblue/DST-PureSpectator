@@ -20,6 +20,8 @@ local function no() return false end
 local function noop() end
 TheWorld={ismastersim=true,Map={IsPassableAtPoint=yes,IsOceanAtPoint=no,GetPlatformAtPoint=no,IsInMapBounds=yes,GetVirtualRoomSetNameAtPoint=no,IsPointInCharlieBossArena=no,IsPointInWagPunkArenaAndBarrierIsUp=no,IsPointInAnyVault=no}}
 TheSim={FindEntities=function() return {} end}
+local registerHoles
+function AddComponentPostInit(name,fn) assert(name=="sinkholespawner") registerHoles=fn end
 dofile("server/modmain.lua")
 local function player(id,x)
     local p={userid=id,x=x,IsValid=yes,GetCurrentPlatform=no,sg={HasStateTag=no},
@@ -299,3 +301,69 @@ for _,name in ipairs({"jumpin","forcetele"}) do
 end
 host.sg.currentstate=nil
 print("PASS wormhole and staff transitions, unrelated hiding")
+
+-- 0.7: local world filters, warning lock and boss standoff.
+local area={CurrentlyInTag=function(_,k) return k=="forest" end}
+other.components.areaaware=area
+local original=area.CurrentlyInTag
+local holes={targets={{client={userid=other.userid}}}}
+local removeHoles
+holes.inst={components={sinkholespawner=holes},ListenForEvent=function(_,event,fn)
+    assert(event=="onremove") removeHoles=fn
+end}
+registerHoles(holes)
+act(other,"free") assert(not other.update)
+holes.targets={}
+act(other,"watch","host")
+assert(other.update and area:CurrentlyInTag("nohasslers") and area:CurrentlyInTag("forest"))
+local locked=other.x
+holes.targets={{player=other}}
+host.x=host.x+60
+other:update()
+move(other,1,0)
+act(other,"jump","host")
+assert(other.x==locked)
+holes.targets={}
+act(other,2) assert(other.x==host.x)
+act(other,"exit") assert(area.CurrentlyInTag==original and other.x==90)
+local boss={components={},Transform={}}
+local bx=host.x
+function boss.Transform:GetWorldPosition() return bx,0,0 end
+TheSim.FindEntities=function(_,x,y,z,r,tags)
+    return tags and tags[1]=="epic" and {boss} or {}
+end
+local zpos=0
+other.Physics.Teleport=function(_,x,_,z) other.x=x zpos=z end
+other.Transform.GetWorldPosition=function() return other.x,0,zpos end
+for name,r in pairs({alterguardian_phase3=22,alterguardian_phase4_lunarrift=26,
+    klaus=11,stalker=14,stalker_atrium=14,stalker_forest=14}) do
+    boss.prefab=name
+    act(other,"watch","host")
+    assert(other.update and (other.x-bx)^2+zpos^2>=r*r and state=="host",name)
+    act(other,"exit") assert(other.x==90 and zpos==0)
+end
+boss.prefab="alterguardian_phase2"
+act(other,"watch","host") assert(other.x==bx)
+boss.prefab="alterguardian_phase3"
+other:update() assert((other.x-bx)^2+zpos^2>400)
+m.IsPointInCharlieBossArena=function(_,x,_,z) return x~=bx or z~=0 end
+other:update() assert(not other.update and other.x==90)
+m.IsPointInCharlieBossArena=no
+bx=90
+act(other,"free") assert(not other.update)
+bx=112.1
+act(other,"free") assert(other.update)
+move(other,1,0) assert(other.x==90)
+bx=100 other:update() assert(not other.update)
+
+holes.targets={{player=other}}
+removeHoles()
+bx=host.x
+act(other,"free") assert(other.update)
+act(other,"exit")
+local later=function() return "other mod" end
+act(other,"free")
+area.CurrentlyInTag=later
+act(other,"exit")
+assert(area.CurrentlyInTag==later)
+print("PASS seasonal filter, sinkhole lock/removal, six boss paths, phase change, blocked ring, roam")

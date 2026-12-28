@@ -37,6 +37,52 @@ local function allowed(x,z)
         and (m:IsPassableAtPoint(x,0,z) or m:IsOceanAtPoint(x,0,z))
 end
 
+-- Only offset the hidden network origin. Never replace the boss's target
+-- selector, move its real target, or change the global player population.
+local function exclusion(b)
+    local name = b.prefab
+    if name=="alterguardian_phase3" then return 22 end -- summon: 20
+    if name=="alterguardian_phase4_lunarrift" then return 26 end -- entry: 24
+    if name=="klaus" then return (b.chomp_range or 9)+2 end
+    if name=="stalker" or name=="stalker_forest" or name=="stalker_atrium" then
+        return ((G.TUNING and G.TUNING.STALKER_SNARE_RANGE) or 12)+2
+    end
+end
+
+local function conflict(bosses,x,z)
+    for _,b in G.ipairs(bosses) do
+        local r=exclusion(b)
+        if r and not (b.components.health and b.components.health:IsDead()) then
+            local bx,_,bz=b.Transform:GetWorldPosition()
+            if (x-bx)^2+(z-bz)^2 < r*r then return bx,bz,r end
+        end
+    end
+end
+
+local function nearby(x,z)
+    return G.TheSim:FindEntities(x,0,z,60,{"epic"},{"INLIMBO"})
+end
+
+local function safePoint(x,z)
+    return allowed(x,z) and not G.TheWorld.Map:GetPlatformAtPoint(x,z)
+end
+
+local function guarded(x,z)
+    local bosses=nearby(x,z)
+    local bx,bz,r=conflict(bosses,x,z)
+    if not bx then return x,z end
+    local best,ox,oz=30*30
+    for i=0,15 do
+        local angle=i*G.math.pi/8
+        local px,pz=bx+(r+1)*G.math.cos(angle),bz+(r+1)*G.math.sin(angle)
+        local d=(px-x)^2+(pz-z)^2
+        if d<best and safePoint(px,pz) and not conflict(bosses,px,pz) then
+            best,ox,oz=d,px,pz
+        end
+    end
+    return ox,oz
+end
+
 local function position(t)
     local x,_,z = t.Transform:GetWorldPosition()
     if not allowed(x,z) then return end
@@ -95,9 +141,35 @@ local function carried(v)
     return hasFollowers(v.components) or lit(v) or (v._light and v._light:IsValid() and lit(v._light))
 end
 
+-- The spawner belongs to the antlion, not TheWorld. Track each live
+-- component so multiple antlions and removals need no world-wide scans.
+local spawners={}
+AddComponentPostInit("sinkholespawner",function(spawner)
+    local inst=spawner.inst
+    spawners[inst]=spawner
+    inst:ListenForEvent("onremove",function() spawners[inst]=nil end)
+end)
+
+local function warned(p)
+    for inst,spawner in G.pairs(spawners) do
+        if inst.components.sinkholespawner==spawner then
+            for _,target in G.ipairs(spawner.targets or {}) do
+                if target.player==p or (target.client and target.client.userid==p.userid) then
+                    return true
+                end
+            end
+        end
+    end
+end
+
 local function risk(p,entering)
     local c = p.components
     local h = G.TheWorld.components and G.TheWorld.components.hounded
+    if entering then
+        if warned(p) then return "蚁狮塌陷预警中，暂不能观战" end
+        local x,_,z=p.Transform:GetWorldPosition()
+        if conflict(nearby(x,z),x,z) then return "请先离开首领技能范围再观战" end
+    end
     if h and (h:GetWarning() or h:GetAttacking()) then return "猎犬预警或袭击期间暂停观战" end
     if hasFollowers(c) then return "有随从或宠物跟随，暂不能观战" end
     if lit(p) or p:HasTag("HASHEATER") or p:HasTag("fire") then return "角色正在发光、燃烧或散热，暂不能观战" end
@@ -141,6 +213,19 @@ end
 
 local function isolate(p,s)
     local c = p.components
+    -- Respect all other area queries and any later wrapper installed by a mod.
+    local area=c.areaaware
+    if area and area.CurrentlyInTag then
+        local old,raw=area.CurrentlyInTag,G.rawget(area,"CurrentlyInTag")
+        local function check(self,tag,...)
+            if tag=="nohasslers" and sessions[p]==s then return true end
+            return old(self,tag,...)
+        end
+        area.CurrentlyInTag=check
+        s.undo[#s.undo+1]=function()
+            if area.CurrentlyInTag==check then area.CurrentlyInTag=raw end
+        end
+    end
     mute(s,c.sanityaura,"GetAura",0)
     mute(s,c.sanityaura,"GetBaseAura",0)
     mute(s,c.globalposition,"OnUpdate")
@@ -186,7 +271,7 @@ end
 -- server clock, so a burst of packets cannot accelerate the observer.
 AddModRPCHandler(ns,"move",function(p,dx,dz)
     local s = sessions[p]
-    if not s or not rules.roam or G.type(dx) ~= "number" or G.type(dz) ~= "number" then return end
+    if not s or warned(p) or not rules.roam or G.type(dx) ~= "number" or G.type(dz) ~= "number" then return end
     local length = G.math.sqrt(dx*dx+dz*dz)
     if not (length > .001 and length <= 2) then return end
     local now = G.GetTime()
@@ -202,7 +287,7 @@ AddModRPCHandler(ns,"move",function(p,dx,dz)
     x,z = x+dx*distance,z+dz*distance
     local map = G.TheWorld.Map
     if p.components.health:IsInvincible() and allowed(x,z)
-        and not map:GetPlatformAtPoint(x,z) then
+        and not map:GetPlatformAtPoint(x,z) and not conflict(nearby(x,z),x,z) then
         p.Physics:Teleport(x,0,z)
     end
 end)
@@ -226,11 +311,22 @@ local function follow(p)
         local reason = risk(p,false)
         if reason then stop(p,reason) return end
     end
-    if s.free then
+    -- Hold the warning at its current location instead of carrying it to
+    -- another player. Keep validating arena boundaries and exit permissions.
+    local locked=warned(p)
+    if locked and not s.locked then
+        s.free=true
+        sync(p,s,"蚁狮塌陷锁定，暂停移动。预警结束后可重新跟随")
+    elseif s.locked and not locked then
+        notice(p,"塌陷锁定已解除，可移动或重新跟随")
+    end
+    s.locked=locked
+    if s.free or not s.target.entity:IsVisible() then
         local px,_,pz = p.Transform:GetWorldPosition()
+        if conflict(nearby(px,pz),px,pz) then stop(p,"首领靠近，已返回原位") return end
         if not allowed(px,pz) then stop(p,"已离开可观战区域") return end
-        if G.TheWorld.Map:GetPlatformAtPoint(px,pz) then stop(p,"已离开自由观战区域") end
-        return
+        if G.TheWorld.Map:GetPlatformAtPoint(px,pz) then stop(p,"已离开自由观战区域") return end
+        if s.free then return end
     end
     -- Drowning, wormholes and teleport staffs temporarily hide players.
     -- Hold the last safe origin, without admitting new hidden targets.
@@ -241,6 +337,8 @@ local function follow(p)
     end
     s.transitUntil = nil
     local x,z = position(s.target)
+    if x then x,z=guarded(x,z) end
+    if not x then stop(p,"首领附近没有安全观战位置，已返回原位") return end
     local px,py,pz = p.Transform:GetWorldPosition()
     if px~=x or py~=0 or pz~=z then p.Physics:Teleport(x,0,z) end
 end
@@ -289,6 +387,7 @@ local function request(p,step,id)
     local s = sessions[p]
     if step=="exit" or (s and step==0) then return stop(p,"已返回原位") end
     if not alive(p) then return end
+    if s and warned(p) then return notice(p,"蚁狮塌陷锁定，暂不能移动") end
     if step==2 then
         if not s or not s.free then return end
         if not eligible(s.target) then return notice(p,"请先选择观战目标") end
