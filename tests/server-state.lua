@@ -367,3 +367,21 @@ area.CurrentlyInTag=later
 act(other,"exit")
 assert(area.CurrentlyInTag==later)
 print("PASS seasonal filter, sinkhole lock/removal, six boss paths, phase change, blocked ring, roam")
+
+-- A custom summon range must still fit inside the sync budget.
+TUNING={ALTERGUARDIAN_PHASE3_SUMMONRSQ=24*24}
+boss.prefab="alterguardian_phase3"
+bx=host.x
+act(other,"watch","host")
+assert(other.update and (other.x-bx)^2+zpos^2>=26^2)
+-- Simulate an already safe position on the opposite side of the ring.
+other.x,zpos=bx-27,0
+local keepX,keepZ=other.x,zpos
+other:update()
+assert(other.x==keepX and zpos==keepZ)
+other.x=bx-35
+TUNING.ALTERGUARDIAN_PHASE3_SUMMONRSQ=32*32
+other:update()
+assert(not other.update and other.x==90)
+TUNING=nil
+print("PASS tuned summon radius, stable origin and over-limit exit")

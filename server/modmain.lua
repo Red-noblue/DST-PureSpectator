@@ -41,7 +41,10 @@ end
 -- selector, move its real target, or change the global player population.
 local function exclusion(b)
     local name = b.prefab
-    if name=="alterguardian_phase3" then return 22 end -- summon: 20
+    if name=="alterguardian_phase3" then
+        local rsq=G.TUNING and G.TUNING.ALTERGUARDIAN_PHASE3_SUMMONRSQ
+        return G.math.sqrt(rsq or 400)+2
+    end
     if name=="alterguardian_phase4_lunarrift" then return 26 end -- entry: 24
     if name=="klaus" then return (b.chomp_range or 9)+2 end
     if name=="stalker" or name=="stalker_forest" or name=="stalker_atrium" then
@@ -67,10 +70,15 @@ local function safePoint(x,z)
     return allowed(x,z) and not G.TheWorld.Map:GetPlatformAtPoint(x,z)
 end
 
-local function guarded(x,z)
+local function guarded(x,z,px,pz)
     local bosses=nearby(x,z)
     local bx,bz,r=conflict(bosses,x,z)
     if not bx then return x,z end
+    -- Keep a valid nearby origin through small target movements. Without
+    -- this, crossing the boss centre can flip the body across the arena.
+    local delta=(px-x)^2+(pz-z)^2
+    if delta<30*30 and delta <= (r+1)^2 and safePoint(px,pz)
+        and not conflict(bosses,px,pz) then return px,pz end
     local best,ox,oz=30*30
     for i=0,15 do
         local angle=i*G.math.pi/8
@@ -337,9 +345,9 @@ local function follow(p)
     end
     s.transitUntil = nil
     local x,z = position(s.target)
-    if x then x,z=guarded(x,z) end
-    if not x then stop(p,"首领附近没有安全观战位置，已返回原位") return end
     local px,py,pz = p.Transform:GetWorldPosition()
+    if x then x,z=guarded(x,z,px,pz) end
+    if not x then stop(p,"首领附近没有安全观战位置，已返回原位") return end
     if px~=x or py~=0 or pz~=z then p.Physics:Teleport(x,0,z) end
 end
 
