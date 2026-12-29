@@ -570,3 +570,26 @@ for _,roam in ipairs({true,false}) do
     assert(not p.update and p.x==10 and not p.pss_watching and not p.noplayerindicator)
 end
 print("PASS target disconnect and same-account rejoin with and without free view")
+
+-- Two requests can arrive in one simulation tick even if the user interface
+-- issued them at different wall times. A suppressed resume must not strand us.
+do
+    local p,t=player("burst",20),player("moving",80)
+    AllPlayers={p,t}
+    PSSPolicy.rules.roam=true
+    act(p,"watch",t.userid)
+    act(p,"free")
+    t.x=110
+    request(p,2)
+    p:update()
+    assert(p.update and p.x==80 and p:GetSaveRecord().x==20)
+    now=now+.25
+    request(p,2)
+    p:update()
+    assert(p.x==110)
+    act(p,"free")
+    request(p,2)
+    request(p,"exit")
+    assert(not p.update and p.x==20 and not p.pss_watching and not p.noplayerindicator)
+end
+print("PASS coalesced free/resume requests allow retry or immediate safe exit")
