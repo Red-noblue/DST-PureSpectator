@@ -26,6 +26,8 @@ Open the native scoreboard (default Tab) or use `/obpanel`. Movement, rotation a
 
 Use the target picker on the floating bar to follow a creature or wooden boat. Each page shows up to three candidates with screen side and approximate distance. Reopen to refresh. Moving changes your view without steering the creature. Use Resume Follow to return to the original player if available. Optional Shift+F selects under the pointer. Boat tracking requires ocean travel and keeps the observer off the deck. Use the nearby target button to select the closest supported on-screen candidate within 20 units. The night button cycles through off, automatic, and always on. Automatic mode samples light twice per second. These experimental features still need multiplayer validation.
 
+When spectating starts, the development build interrupts active ActionQueue RB3 jobs and selections and Auto Walking routes on your client. Exit spectator mode and start a new task to continue. Cancelled work is not replayed. Neither mod is required.
+
 ```lua
 configuration_options = {
     admins = "grant", roam = true, ocean = true, jump = true,

@@ -39,6 +39,24 @@ p.components.globalposition=other
 p:update()
 returned()
 assert(other:OnUpdate()==150)
+advance(1)
+request(p,"watch",t.userid)
+returned()
+assert(other:OnUpdate()==150)
+p.components.globalposition=gps
+share.inst=t
+advance(1)
+request(p,"free")
+returned()
+assert(share:RevealMapToPlayer(t)==t.x)
+share.inst=p
+enter()
+share.inst=t
+p:update()
+returned()
+assert(share:RevealMapToPlayer(t)==t.x)
+share.inst=p
+print("PASS foreign publisher refused before entry and ownership changes restored")
 enter()
 p.components.maprevealer=nil
 p:update()
@@ -49,3 +67,31 @@ p.player_classified={MapExplorer={EnableUpdate=error}}
 p:update()
 returned()
 print("PASS newly attached, removed and replaced map paths stop the session")
+
+-- A second viewer leaving must not resume the first viewer's publisher.
+local a,b=player("first",20),player("second",30)
+AllPlayers={a,b,t}
+for _,v in ipairs({a,b}) do
+    v.components.globalposition=setmetatable({inst=v},{__index=methods})
+    v.components.maprevealer={inst=v,RevealMapToPlayer=mark}
+end
+local function verify(v,watching,source)
+    local g,r=v.components.globalposition,v.components.maprevealer
+    assert(g:OnUpdate()==source and r:RevealMapToPlayer(t)==source)
+    assert((v.update~=nil)==watching)
+    if not watching then assert(rawget(g,"OnUpdate")==nil and r.RevealMapToPlayer==mark) end
+end
+for i=1,100 do
+    advance(1)
+    request(a,"watch",t.userid)
+    request(b,"watch",t.userid)
+    verify(a,true,nil) verify(b,true,nil)
+    t.x=t.x+1
+    a:update() b:update()
+    assert(a.x==t.x and b.x==t.x and other:OnUpdate()==t.x)
+    request(b,"exit")
+    verify(a,true,nil) verify(b,false,30)
+    request(a,"exit")
+    verify(a,false,20)
+end
+print("PASS 100 paired observer cycles preserve independent marker and reveal lifetimes")

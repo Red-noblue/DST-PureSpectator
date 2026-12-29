@@ -498,3 +498,29 @@ PSSPick(list[2]) assert(sends==2)
 rpc("","")
 print("PASS equidistant order and stale, removed, unselectable or permission-lost targets")
 assert(not badPayload, "invalid payload sent inside protected call")
+
+local events37={}
+local function log37(s) events37[#events37+1]=s end
+local aq={inst=ThePlayer,action_thread={},selection_thread={},
+    ClearSelectionThread=function(self) log37("selection") self.selection_thread=nil end,
+    ClearActionThread=function(self) log37("action") self.action_thread=nil end,
+    ClearSelectedEntities=function() log37("entities") end,
+    ClearAllThreads=function() log37("destroy") end}
+local route={inst=ThePlayer,in_updating=true,dest={},
+    ForceStop=function(self) log37("route") self.in_updating=false end}
+local c=ThePlayer.components
+c.actionqueuer,c.ngl_pathfollower=aq,route
+rpc("","")
+assert(#events37==0)
+rpc("@","",true,true,"9:1")
+assert(table.concat(events37,",")=="selection,action,entities,route")
+tick() tick() assert(#events37==4)
+aq.action_thread={} route.dest={} route.in_updating=true
+tick() assert(#events37==8)
+route.dest={} route.in_updating=true
+route.ForceStop=function() log37("unsupported") error("incompatible") end
+tick() tick() assert(#events37==9)
+aq.inst={} aq.selection_thread={}
+tick() assert(#events37==9)
+rpc("","") assert(not tick and not aq.removed and #events37==9)
+print("PASS local action/selection and path cancellation, incompatible component, foreign owner and exit")

@@ -169,6 +169,34 @@ function PSSNight.cycle()
     else automatic,nextLight=true,0 updateLight() end
 end
 
+-- Cancel existing local automation on confirmed entry. Never remove the
+-- third-party components or patch input methods. Avoid repeated stops for
+-- stale task handles left by an incompatible version of an optional mod.
+local stoppedAction,stoppedSelection,stoppedRoute
+local function interrupt(obj,key)
+    local fn=obj[key]
+    if G.type(fn)=="function" then G.pcall(fn,obj) end
+end
+local function stopAutomation(p)
+    local c=p.components
+    local q=c and c.actionqueuer
+    if q and not q.removed and q.inst==p then
+        local action,selection=q.action_thread,q.selection_thread or q.clicked
+        local changed=(action and action~=stoppedAction) or (selection and selection~=stoppedSelection)
+        stoppedAction,stoppedSelection=action,selection
+        if changed then
+            interrupt(q,"ClearSelectionThread")
+            interrupt(q,"ClearActionThread")
+            interrupt(q,"ClearSelectedEntities")
+        end
+    end
+    local path=c and c.ngl_pathfollower
+    local route=path and path.inst==p and path.in_updating and (path.dest or path.path)
+    local changed=route and route~=stoppedRoute
+    stoppedRoute=route
+    if changed then interrupt(path,"ForceStop") end
+end
+
 local canPick,canResume
 local function reset(keepNight)
     if not keepNight then automatic=false clearNight() end
@@ -178,7 +206,11 @@ local function reset(keepNight)
 end
 
 AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump,stamp,slots,creature)
-    if id=="" or owner~=G.ThePlayer then automatic=false clearNight() end
+    if id=="" or owner~=G.ThePlayer then
+        stoppedAction,stoppedSelection,stoppedRoute=nil,nil,nil
+        automatic=false
+        clearNight()
+    end
     canPick=roam and jump and id~=""
     canResume=G.string.sub(id,1,1)=="@" and #id>1
     viewStamp=stamp
@@ -191,6 +223,7 @@ AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump,stamp,slots,creature
     if id == "" or not G.ThePlayer then return end
     owner = G.ThePlayer
     cameraRoam = roam
+    stopAutomation(owner)
     -- Arrival of the control message can precede replication of the target.
     waitRelease=true
     local missingSince
@@ -204,6 +237,7 @@ AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump,stamp,slots,creature
     timer = owner:DoPeriodicTask(2*G.FRAMES,function()
         if owner ~= G.ThePlayer then reset() return end
         if vision and vision~=owner.components.playervision then clearNight() end
+        stopAutomation(owner)
         updateLight()
         local dx,dz = direction()
         if dx and roam~=false then

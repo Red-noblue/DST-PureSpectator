@@ -257,6 +257,13 @@ local function mute(s,obj,key,value)
     end
 end
 
+-- Never silence a publisher owned by a different player, even if a mod
+-- has accidentally installed that same component on both entities.
+local function foreignPublisher(p)
+    local gps,share=p.components.globalposition,p.components.maprevealer
+    return (gps and gps.inst and gps.inst~=p) or (share and share.inst and share.inst~=p)
+end
+
 local function isolate(p,s)
     local c = p.components
     -- Respect all other area queries and any later wrapper installed by a mod.
@@ -385,7 +392,7 @@ local function returnReason(p,s)
     if c.playercontroller~=s.controller or c.health~=s.health or c.hunger~=s.hunger then
         return "角色组件已变化，已结束观战"
     end
-    if c.globalposition~=s.gps or c.maprevealer~=s.revealer
+    if foreignPublisher(p) or c.globalposition~=s.gps or c.maprevealer~=s.revealer
         or (s.gps and s.gps.OnUpdate~=s.gpsUpdate)
         or (s.revealer and s.revealer.RevealMapToPlayer~=s.reveal)
         or (p.player_classified and p.player_classified.MapExplorer)~=s.map then
@@ -705,6 +712,7 @@ local function request(p,step,id,stamp)
         return reply(p,nil,"请在陆地站稳，放下鼠标物品后重试")
     end
     if not s then
+        if foreignPublisher(p) then return reply(p,nil,"地图组件归属异常，暂不能观战") end
         local reason = risk(p,true)
         if reason then return reply(p,nil,reason) end
     end
