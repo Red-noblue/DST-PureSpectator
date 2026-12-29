@@ -1,5 +1,9 @@
 # Dedicated servers · 专服设置
 
+[Local RC1 installation and rollback · 本地候选版安装及回退](rc1-070.md)
+
+The Workshop version reads only admins and speed at startup. 工坊 0.6.0 仅直接读取 admins 和 speed 两项开服参数，其余五项从 0.7.0 起支持。
+
 Back up the cluster. In a hosting panel, add [Pure Spectator](https://steamcommunity.com/sharedfiles/filedetails/?id=3864144182) by Workshop ID `3864144182` and enable it on every shard. For manual setup, add this line to `mods/dedicated_server_mods_setup.lua`.
 
 先备份世界。使用托管面板时，添加[纯观战](https://steamcommunity.com/sharedfiles/filedetails/?id=3864144182)的工坊 ID `3864144182`，在每个分片启用。手动配置时，在 `mods/dedicated_server_mods_setup.lua` 中追加以下一行。

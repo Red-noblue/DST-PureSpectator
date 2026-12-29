@@ -1,6 +1,10 @@
 # Changelog · 更新记录
 
-## 0.7.0-dev · Unreleased · 尚未发布
+## 0.7.0-rc1 · Local candidate · 本地候选版
+
+- [Installation, controls and rollback · 安装、操作和回退](docs/rc1-070.md)
+- On target disconnect, fall back to free view when allowed and safe, or return to the start. 目标离开后，规则与落点允许时转自由观战，否则归位。
+- Use the same seven settings on hosted and dedicated worlds. 建房和专服统一七项配置，可按分片恢复开服设置。
 
 - Suppress off-screen player indicators during observation and preserve an existing suppression tag. 观战时隐藏屏幕边缘的玩家方向提示，保留原有隐藏设置。
 - Keep zoom and rotation across focus changes. 交接镜头时保留缩放与朝向。

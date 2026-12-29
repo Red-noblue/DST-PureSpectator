@@ -14,7 +14,9 @@ Spectator managers can stop ordinary sessions and manage access. Only native adm
 
 The host enables one server mod with built-in camera controls. No separate client mod or Global Positions dependency.
 
-### Development build 0.7.0
+### 0.7.0-rc1 · Local testing only
+
+[Installation, controls and rollback](docs/rc1-070.md) · The Workshop still serves the public beta.
 
 Use the same five files from `server/` on each test node. Back up the world before switching builds. A mod that replaces a map publisher can end a session. If the original landing point becomes unsafe, the server looks for nearby land. [Test notes and limitations](docs/acceptance-070.md)
 
