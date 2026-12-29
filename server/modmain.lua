@@ -471,8 +471,21 @@ AddModRPCHandler(ns,"move",function(p,dx,dz)
     end
 end)
 
+-- The native spawner sets _despawning before a 13-frame fade. OnDespawn
+-- receives migration data only after that fade, later than the next follow tick.
+AddPrefabPostInit("world",function(w)
+    if not w.ismastersim then return end
+    w:ListenForEvent("ms_playerdespawnandmigrate",function(_,data)
+        local p=G.type(data)=="table" and data.player
+        if G.type(p)=="table" and data.worldid and p.userid then
+            p._pss_migrationUntil=G.GetTime()+2
+        end
+    end)
+end)
 local function lostTarget(t)
-    if t._pss_migrating then return "目标正在切换分片" end
+    if t._pss_migrating or (t._despawning and G.GetTime()<(t._pss_migrationUntil or 0)) then
+        return "目标正在切换分片"
+    end
     if not t:IsValid() or t._despawning or t._pss_departed then return "目标已离开当前分片" end
     if G.IsEntityDeadOrGhost(t) then return "被观战玩家已死亡" end
 end

@@ -12,8 +12,12 @@ function AddPlayerPostInit(fn) init=fn end
 function GetClientModRPC() return 1 end
 local stamp
 function SendModRPCToClient(_,who,id,_,_,_,token) state=id stamp=token end
-function modimport(file) if file=="policy.lua" then dofile("server/"..file) end end
-function AddPrefabPostInit(name,fn) assert(name=="world") worldInit=fn end
+function modimport(file) if file=="policy.lua" then worldInit=nil dofile("server/"..file) end end
+function AddPrefabPostInit(name,fn)
+    assert(name=="world")
+    local previous=worldInit
+    worldInit=function(w) if previous then previous(w) end fn(w) end
+end
 function GetTime() return now end
 function IsEntityDeadOrGhost(p) return p.dead end
 local function yes() return true end
@@ -168,7 +172,9 @@ guest._pss_departed=nil -- expiry must be checked independently of departure
 ask() assert(not guest.update)
 print("PASS player menu, server permissions, revoke and session expiry")
 -- Whole-world settings, session identities and role transitions.
-local world={ismastersim=true}
+local migration
+local world={ismastersim=true,
+    ListenForEvent=function(_,event,fn) assert(event=="ms_playerdespawnandmigrate") migration=fn end}
 worldInit(world)
 TheWorld.HasTag=no
 local snapshot
@@ -517,3 +523,27 @@ local token=PSSPolicy.pack({access="admin",roam=true,ocean=true,jump=true,speed=
 panel(host,"save",token,version())
 assert(not other.update and other.x==500)
 print("PASS cached emergency spawn and immediate rule revocation before next scan")
+
+local viewer,destination=player("viewer",10),player("destination",77)
+AllPlayers={viewer,destination}
+PSSPolicy.rules.access="all"
+PSSPolicy.rules.roam=true
+local reason
+function SendModRPCToClient(_,_,_,message) reason=message end
+local function leaveDuringFade(real)
+    act(viewer,"watch",destination.userid)
+    assert(viewer.update)
+    migration(world,{player=destination,worldid="secondary"})
+    viewer:update()
+    assert(viewer.update and viewer.x==destination.x)
+    if not real then now=now+2 end
+    destination._despawning=true
+    viewer:update()
+    assert(reason:find(real and "目标正在切换分片" or "目标已离开当前分片",1,true))
+    destination._despawning=nil
+    act(viewer,"exit")
+    assert(viewer.x==10)
+end
+leaveDuringFade(true)
+leaveDuringFade(false)
+print("PASS distinguish a migrating target during the native fade from a later disconnect")
