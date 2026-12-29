@@ -56,7 +56,7 @@ local function find(w,str)
 end
 package.loaded["widgets/redux/templates"]={ScreenRoot=W,CurlyWindow=function(x,y) assert(x==940*(5/6) and y==425) return W() end,BackgroundTint=W,StandardButton=button}
 for _,s in ipairs({"widget","screen","text","playerbadge"}) do package.loaded["widgets/"..s]=W end
-package.loaded["screens/redux/popupdialog"]=function(_,_,buttons) return {accept=buttons[1].cb} end
+package.loaded["screens/redux/popupdialog"]=function(_,_,buttons) return {accept=buttons[1].cb,cancel=buttons[2].cb} end
 local hud={HasInputFocus=noop,controls={top_root=W()}}
 ThePlayer={HUD=hud,IsValid=function() return true end,userid="self",DoTaskInTime=function(_,_,fn) fn() end}
 TheNet={IsDedicated=function() return false end,GetClientTableForUser=function(_,id) return {name=id} end}
@@ -104,6 +104,23 @@ find(current,"权限管理").click()
 find(current,"one").click()
 find(current,"临时授权").click()
 assert(sent[2]=="temp" and sent[3]=="one" and sent[4]==3)
+local before=sent
+find(current,"长期授权").click()
+current.cancel()
+assert(sent==before)
+find(current,"two").click()
+assert(not find(current,"临时授权"))
+find(current,"撤销授权").click()
+current.cancel()
+assert(sent==before)
+find(current,"撤销授权").click()
+current.accept()
+assert(sent[2]=="revoke" and sent[3]=="two" and sent[4]==3)
+find(current,"one").click()
+find(current,"长期授权").click()
+current.accept()
+assert(sent[2]=="long" and sent[3]=="one" and sent[4]==3)
+print("PASS permission confirmation, cancelled edits and selecting a different recipient")
 find(current,"观战管理").click()
 current:OnUpdate(.1)
 find(current,"结束观战").click()
