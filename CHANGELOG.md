@@ -1,6 +1,6 @@
 # Changelog · 更新记录
 
-## 0.7.0-rc1 · Local candidate · 本地候选版
+## 0.7.0-rc1 · Workshop Beta · 工坊公开测试版
 
 - [Installation, controls and rollback · 安装、操作和回退](docs/rc1-070.md)
 - On target disconnect, fall back to free view when allowed and safe, or return to the start. 目标离开后，规则与落点允许时转自由观战，否则归位。

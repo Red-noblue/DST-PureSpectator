@@ -1,6 +1,6 @@
 # V0.7.0 开发版联测指南 · Test guide
 
-The Workshop build remains separate. Use an isolated test world and matching development files on the server and both clients. Avoid loading two copies. Preserve the original saves, configuration and mod version together. All cases below are a test plan unless a linked record says otherwise.
+The Workshop now ships 0.7.0-rc1. Earlier records describe their own builds. Use an isolated test world and matching development files on the server and both clients. Avoid loading two copies. Preserve the original saves, configuration and mod version together. All cases below are a test plan unless a linked record says otherwise.
 
 ## 测试准备
 

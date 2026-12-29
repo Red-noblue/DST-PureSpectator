@@ -6,7 +6,7 @@
 
 Watch a teammate sail, explore or fight a boss in **Don't Starve Together** while your character stays alive. Follow a player on the same shard, move freely, then return to your starting point.
 
-**0.6.0 Beta** · Back up the world before upgrading from 0.5.0. Update and restart all shards together.
+**[0.7.0-rc1 Beta](https://github.com/Red-noblue/DST-PureSpectator/releases/tag/v0.7.0-rc1)** · Back up the world before upgrading. Update and restart all shards together.
 
 Open the panel with Tab or `/obpanel`. Pick a same-shard target or roam solo. Jumping in free mode keeps you in free mode. Resume follow to stay with a target. The compact HUD supports switching, collapsing and exiting.
 
@@ -14,9 +14,9 @@ Spectator managers can stop ordinary sessions and manage access. Only native adm
 
 The host enables one server mod with built-in camera controls. No separate client mod or Global Positions dependency.
 
-### 0.7.0-rc1 · Local testing only
+### 0.7.0-rc1 · Release candidate
 
-[Installation, controls and rollback](docs/rc1-070.md) · The Workshop still serves the public beta.
+[Installation, controls and rollback](docs/rc1-070.md) · The Workshop and the GitHub mod ZIP contain the same five Lua files.
 
 Use the same five files from `server/` on each test node. Back up the world before switching builds. A mod that replaces a map publisher can end a session. If the original landing point becomes unsafe, the server looks for nearby land. [Test notes and limitations](docs/acceptance-070.md)
 
@@ -28,7 +28,7 @@ Open the native scoreboard (default Tab) or use `/obpanel`. Movement, rotation a
 
 Use the target picker on the floating bar to follow a creature or wooden boat. Each page shows up to three candidates with screen side and approximate distance. Reopen to refresh. Moving changes your view without steering the creature. Use Resume Follow to return to the original player if available. Optional Shift+F selects under the pointer. Boat tracking requires ocean travel and keeps the observer off the deck. Use the nearby target button to select the closest supported on-screen candidate within 20 units. The night button cycles through off, automatic, and always on. Automatic mode samples light twice per second. These experimental features still need multiplayer validation.
 
-When spectating starts, the development build interrupts active ActionQueue RB3 jobs and selections and Auto Walking routes on your client. Exit spectator mode and start a new task to continue. Cancelled work is not replayed. Neither mod is required.
+When spectating starts, the mod interrupts active ActionQueue RB3 jobs and selections and Auto Walking routes on your client. Exit spectator mode and start a new task to continue. Cancelled work is not replayed. Neither mod is required.
 
 ```lua
 configuration_options = {
@@ -45,7 +45,7 @@ Back up your world. Subscribe using the link above, then enable **Pure Spectator
 
 By default an admin grants access from the Tab player menu. Start alive on land. Following requires a player on the same shard. Put away light sources and leave combat first. Chat and menus can intercept keys.
 
-**Workshop 0.6.0 controls** (0.7.0 makes Shift combinations optional)
+**Default controls** (Shift combinations require opt-in)
 
 | Keys | Action |
 | --- | --- |
@@ -53,12 +53,13 @@ By default an admin grants access from the Tab player menu. Start alive on land.
 | Shift + ← / → | Switch players |
 | WASD | Leave follow mode and roam |
 | Shift + Space | Return to the selected player and follow |
+| Shift + F | Select a supported target under the pointer |
 | Q / E | Rotate the camera |
 
 ## What changes in the world?
 
 The server moves your hidden character near the target so the game can stream nearby entities. Normal hunger drain pauses and character controls are disabled. Followers, lights and hound warnings can prevent or end a session. Some arenas are off limits. Observers still occupy player slots and may wake areas or interact with other mods. Tell players before enabling access.
 
-A game client and an isolated server with an AI target covered panel use, teleportation, sailing, sinking and return. Two human clients, reconnects, long sessions and full boss encounters still need testing. [Test checklist](CONTRIBUTING.md).
+A game client and an isolated server with an AI target covered panel use, teleportation, sailing, sinking and return. Two scripted game clients tested reconnects and 3,610 seconds of continuous following. One rapid resume timed out. If still roaming, wait briefly and retry or exit. Full boss encounters and manual multiplayer testing are still pending. [Test checklist](CONTRIBUTING.md).
 
 [Changelog](CHANGELOG.md) · [MIT license](LICENSE) · Community project by Red-noblue. Game files are not included.

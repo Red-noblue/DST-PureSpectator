@@ -2,7 +2,7 @@
 
 [Local RC1 installation and rollback · 本地候选版安装及回退](rc1-070.md)
 
-The Workshop version reads only admins and speed at startup. 工坊 0.6.0 仅直接读取 admins 和 speed 两项开服参数，其余五项从 0.7.0 起支持。
+Version 0.6.0 reads only admins and speed at startup. 工坊 0.6.0 仅直接读取 admins 和 speed 两项开服参数，其余五项从 0.7.0 起支持。
 
 Back up the cluster. In a hosting panel, add [Pure Spectator](https://steamcommunity.com/sharedfiles/filedetails/?id=3864144182) by Workshop ID `3864144182` and enable it on every shard. For manual setup, add this line to `mods/dedicated_server_mods_setup.lua`.
 
@@ -38,9 +38,9 @@ Use Tab → player actions → Grant or Revoke. Chat alternatives are `/oballow 
 
 管理员按 Tab 选择同分片玩家，通过玩家操作菜单授予或撤销观战。撤销立即结束观战。临时授权在离线、切换分片或重启后失效。在权限管理页可长期授权，设置和长期权限按分片保存并随世界回档。无需把观战者设为服务器管理员。
 
-V0.7.0 development build only. Hosting and dedicated servers share seven settings. A native admin can restore the current shard’s launch settings without removing grants or managers. The default view uses the game’s own lighting.
+Starting with 0.7.0-rc1. Hosting and dedicated servers share seven settings. A native admin can restore the current shard’s launch settings without removing grants or managers. The default view uses the game’s own lighting.
 
-仅适用于 V0.7.0 开发版。建房和专服共用七项设置。原生管理员可以恢复本分片的开服设置，保留授权和管理员身份。视野沿用原生光照。
+从 0.7.0-rc1 起，建房和专服共用七项设置。原生管理员可以恢复本分片的开服设置，保留授权和管理员身份。视野沿用原生光照。
 
 | Key | Effect · 作用 |
 | --- | --- |
