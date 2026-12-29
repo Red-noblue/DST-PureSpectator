@@ -61,6 +61,8 @@ local hud={HasInputFocus=noop,controls={top_root=W()}}
 ThePlayer={HUD=hud,IsValid=function() return true end,userid="self",DoTaskInTime=function(_,_,fn) fn() end}
 TheNet={IsDedicated=function() return false end,GetClientTableForUser=function(_,id) return {name=id} end}
 local current=hud
+local blocked=false
+function PSSInputReady() return current==hud and not blocked end
 TheFrontEnd={GetActiveScreen=function() return current end,
     PushScreen=function(_,w) w.previous=current current=w end,
     PopScreen=function(_,w) assert(current==w) current=w.previous if w.OnDestroy then w:OnDestroy() end end}
@@ -171,6 +173,20 @@ hud.controls.epichealthbar:Hide()
 bar.inst.refresh()
 assert(bar.y==-33)
 print("PASS optional boss HUD clearance and restoration")
+local stale=hud.controls.epichealthbar
+stale.inst.IsValid=function() return false end
+stale.IsVisible=function() error("queried a removed widget") end
+bar.inst.refresh()
+assert(bar.y==-33)
+hud.controls.epichealthbar=W()
+blocked=true bar.inst.refresh()
+assert(not bar:IsVisible() and bar.y==-133)
+blocked=false bar.inst.refresh()
+assert(bar:IsVisible())
+hud.controls.epichealthbar=nil
+bar.inst.refresh()
+assert(bar.y==-33)
+print("PASS destroyed/replaced healthbar, modal input and restored HUD")
 find(hud.controls.top_root,"自由移动").click()
 assert(sent[2]=="free")
 PSSView.state("@one",true,true)

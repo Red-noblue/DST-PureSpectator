@@ -474,12 +474,14 @@ local function attach()
             if bar~=widget then return end
             -- Epic Healthbar shares top_root. Move our controls only.
             local boss=hud.controls and hud.controls.epichealthbar
-            local y=boss and boss.IsVisible and boss:IsVisible() and -133 or -33
+            -- Other HUDs may replace their widget between two refreshes.
+            local visible=boss and boss.inst and boss.inst:IsValid() and boss.IsVisible and boss:IsVisible()
+            local y=visible and -133 or -33
             if lastY~=y then
                 bar:SetPosition(0,y)
                 lastY=y
             end
-            if G.TheFrontEnd:GetActiveScreen()==hud and not hud:HasInputFocus() then
+            if active and active==G.ThePlayer and active.HUD==hud and PSSInputReady() then
                 bar:Show()
             else
                 bar:Hide()

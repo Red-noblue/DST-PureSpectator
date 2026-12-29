@@ -10,6 +10,7 @@ local function ready()
         or (h.IsSpellWheelOpen and h:IsSpellWheelOpen()) or (h.IsCommandWheelOpen and h:IsCommandWheelOpen())
         or (G.TheCamera and G.TheCamera.cutscene))
 end
+PSSInputReady=ready
 local waitRelease = false
 local function direction()
     local input = G.TheInput
@@ -322,8 +323,6 @@ local function cameraControl(control,down)
     local enabled,blocking=pc:IsEnabled()
     if enabled or blocking then return end
     if control==G.CONTROL_ZOOM_IN or control==G.CONTROL_ZOOM_OUT then
-        local controls=owner.HUD.controls
-        if controls and controls.craftingmenu and controls.craftingmenu.focus then return end
         if control==G.CONTROL_ZOOM_IN then G.TheCamera:ZoomIn() else G.TheCamera:ZoomOut() end
     else
         if (control == G.CONTROL_ROTATE_LEFT) ~= G.Profile:GetInvertCameraRotation() then
