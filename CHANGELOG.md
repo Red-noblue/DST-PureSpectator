@@ -2,6 +2,7 @@
 
 ## 0.7.0-dev · Unreleased · 尚未发布
 
+- Suppress off-screen player indicators during observation and preserve an existing suppression tag. 观战时隐藏屏幕边缘的玩家方向提示，保留原有隐藏设置。
 - Keep zoom and rotation across focus changes. 交接镜头时保留缩放与朝向。
 - Recheck event zones, boss ranges and landing terrain. 检查事件场地、首领范围及归位地形。
 - Reject stale timeout messages and isolate recovery failures. 忽略过期同步超时，分步恢复角色状态。

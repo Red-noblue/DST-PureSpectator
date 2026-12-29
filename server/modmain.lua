@@ -594,7 +594,7 @@ local function enter(p,t)
     if sessions[p]~=s then return end
     p.Physics:Stop()
     if sessions[p]~=s then return end
-    for _,tag in G.ipairs({"pss_watching","ignorewalkableplatforms","ignorewalkableplatformdrowning","notarget","noattack","invisible","NOCLICK"}) do
+    for _,tag in G.ipairs({"pss_watching","ignorewalkableplatforms","ignorewalkableplatformdrowning","notarget","noattack","invisible","noplayerindicator","NOCLICK"}) do
         if not p:HasTag(tag) then
             s.tags[#s.tags+1] = tag
             p:AddTag(tag)

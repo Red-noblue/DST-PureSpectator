@@ -125,3 +125,24 @@ for _,hook in ipairs({"ClearBufferedAction","Hide","Pause","SetInvincible"}) do
     assert(active and not v.update and not v.pss_watching and not parts.health.invincible,hook)
 end
 print("PASS synchronous interruption during observation entry leaves no protection or timer")
+
+-- Both the native HUD and Global Positions consult this tag before
+-- tracking a nearby, off-screen player. Respect an existing owner.
+for _,prior in ipairs({false,true}) do
+    for _,ending in ipairs({"exit","death","despawn","interrupted"}) do
+        local v=player("indicator",50)
+        AllPlayers={v}
+        if prior then v:AddTag("noplayerindicator") end
+        if ending=="interrupted" then v.Hide=function() v.events.death(v) end end
+        advance(1)
+        request(v,"free")
+        if ending~="interrupted" then
+            assert(v.update and v:HasTag("noplayerindicator"))
+            if ending=="death" then v.events.death(v)
+            elseif ending=="despawn" then v:OnDespawn()
+            else request(v,"exit") end
+        end
+        assert(not v.update and (not not v:HasTag("noplayerindicator"))==prior,ending)
+    end
+end
+print("PASS offscreen indicator suppression and restoration with pre-existing tags")
