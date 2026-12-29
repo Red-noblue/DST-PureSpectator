@@ -115,3 +115,40 @@ assert(kind=="" and p.update)
 act("exit")
 assert(p.x==0)
 print("PASS sleeping boat, mismatched platform, selection radius and removal")
+
+-- Losing the original player must not send the camera back to a stale body.
+boat.x=115
+Ents[201]=boat
+act("watch","b")
+act("creature",boat)
+assert(kind=="boat")
+t:OnDespawn()
+AllPlayers={p}
+advance(1)
+p:update()
+assert(p.update and kind=="boat")
+local last=p.x
+act(2)
+assert(p.update and p.x==last)
+PSSPolicy.rules.access="admin"
+advance(1)
+p:update()
+assert(not p.update and p.x==0 and not p.components.health:IsInvincible())
+print("PASS original player departure during direct tracking and later observer revocation")
+
+PSSPolicy.rules.access="all"
+t=player("b",100)
+AllPlayers={p,t}
+act("watch","b")
+act("creature",boat)
+assert(kind=="boat")
+local old=p.x
+map.IsPointInCharlieBossArena=function(_,x) return x>=150 end
+boat.x=155
+p:update()
+assert(kind=="" and p.x==old and p.update)
+act(2)
+assert(p.x==100)
+act("exit")
+assert(not p.update and p.x==0)
+print("PASS boat entering a restricted arena cannot carry the viewer inside")
