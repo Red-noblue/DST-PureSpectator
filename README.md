@@ -22,7 +22,9 @@ Hosting and dedicated servers share seven settings. A native admin can restore t
 
 In free mode, use the floating bar to save, recall or overwrite up to three positions. Both roaming and jumping must be enabled. Exiting clears all slots.
 
-Use Shift+F over a nearby supported creature or standard wooden boat to follow it. WASD offsets the view without steering the creature. Shift+Space resumes the original player if available. Boat tracking requires ocean travel and keeps the observer off the deck. Use the nearby target button to select the closest supported on-screen candidate within 20 units. The night button cycles through off, automatic, and always on. Automatic mode samples light twice per second. These experimental features still need multiplayer validation.
+Open the native scoreboard (default Tab) or use `/obpanel`. Movement, rotation and zoom follow your game controls. The Shift shortcuts listed below start **off** in 0.7.0. Enable them for this world session from the personal panel if needed. Leave them off when another mod uses Shift or arrow keys.
+
+Use the target picker on the floating bar to follow a creature or wooden boat. Each page shows up to three candidates with screen side and approximate distance. Reopen to refresh. Moving changes your view without steering the creature. Use Resume Follow to return to the original player if available. Optional Shift+F selects under the pointer. Boat tracking requires ocean travel and keeps the observer off the deck. Use the nearby target button to select the closest supported on-screen candidate within 20 units. The night button cycles through off, automatic, and always on. Automatic mode samples light twice per second. These experimental features still need multiplayer validation.
 
 ```lua
 configuration_options = {
@@ -38,6 +40,8 @@ configuration_options = {
 Back up your world. Subscribe using the link above, then enable **Pure Spectator** under Server Mods when hosting. For dedicated servers, see [host settings](docs/hosting.md).
 
 By default an admin grants access from the Tab player menu. Start alive on land. Following requires a player on the same shard. Put away light sources and leave combat first. Chat and menus can intercept keys.
+
+**Workshop 0.6.0 controls** (0.7.0 makes Shift combinations optional)
 
 | Keys | Action |
 | --- | --- |

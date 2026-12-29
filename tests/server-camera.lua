@@ -2,6 +2,7 @@ GLOBAL=_G
 local now=0
 function GetTime() return now end
 FRAMES=1/30
+KEY_SHIFT,KEY_ALT,KEY_CTRL=20,21,22
 KEY_SPACE,KEY_F=6,13
 CONTROL_ZOOM_IN,CONTROL_ZOOM_OUT=11,12
 CONTROL_MOVE_RIGHT,CONTROL_MOVE_LEFT,CONTROL_MOVE_DOWN,CONTROL_MOVE_UP=7,8,9,10
@@ -13,7 +14,7 @@ local rpc,step,tick,focus,rotation
 local function yes() return true end
 local function no() return false end
 TheNet={IsDedicated=no}
-TheInput={IsControlPressed=function(_,k) return k==pressed end,AddKeyDownHandler=function(_,k,f) key[k]=f end, IsKeyDown=yes,
+TheInput={IsControlPressed=function(_,k) return k==pressed end,AddKeyDownHandler=function(_,k,f) key[k]=f end, IsKeyDown=function(_,k) return k==KEY_SHIFT or k==TheInput.extra end,
     AddControlHandler=function(_,k,f) control[k]=f end}
 CONTROL_ROTATE_LEFT,CONTROL_ROTATE_RIGHT,KEY_UP,KEY_LEFT,KEY_RIGHT=1,2,3,4,5
 Profile={GetInvertCameraRotation=no}
@@ -29,14 +30,22 @@ function GetModRPC(_,k) return k end
 function SendModRPCToServer(k,s,z) if k=="move" then move={s,z} else step=s end end
 function AddClientModRPCHandler(_,_,f) rpc=f end
 dofile("server/camera.lua")
+for _,n in ipairs({3,4,5,6,13}) do key[n]() end
+assert(not step and not PSSShortcuts.enabled())
+PSSShortcuts.toggle()
+TheInput.extra=KEY_CTRL key[3]() assert(not step)
+TheInput.extra=KEY_ALT key[3]() assert(not step)
+TheInput.extra=nil
 key[3]() assert(step==0)
-key[4]() assert(step==-1)
-key[5]() assert(step==1)
-hud.HasInputFocus=yes
-key[3]() assert(step==1)
-hud.HasInputFocus=no
+key[4]() key[5]() key[6]() assert(step==0)
 AllPlayers={}
 rpc("b","") tick() assert(not focus)
+key[4]() assert(step==-1)
+key[5]() assert(step==1)
+for _,method in ipairs({"HasInputFocus","IsCraftingOpen","IsSpellWheelOpen","IsCommandWheelOpen"}) do
+    hud[method]=yes key[3]() assert(step==1) hud[method]=no
+end
+print("PASS default opt-out, modifier and native HUD guards")
 local b={userid="b",IsValid=yes}
 AllPlayers={b}
 tick() assert(focus==b)
@@ -44,9 +53,10 @@ control[1](true) assert(rotation==-1)
 control[2](true) assert(rotation==1)
 pressed=10
 hud.HasInputFocus=yes tick() assert(not move and focus==b)
-hud.HasInputFocus=no tick() assert(move[1]==1 and move[2]==0 and not focus)
+hud.HasInputFocus=no tick() assert(not move)
+pressed=0 tick() pressed=10 tick() assert(move[1]==1 and move[2]==0 and not focus)
 pressed=0 tick() assert(not focus)
-key[6]() assert(step==2)
+rpc("@b","",true,true) key[6]() assert(step==2)
 rpc("b","") tick() assert(focus==b)
 rpc("c","") assert(not focus)
 AllPlayers[2]={userid="c",IsValid=yes}
@@ -394,11 +404,21 @@ print("PASS native night source, existing vision, later stack entries and compon
 
 PSSSpecies={boat=true,rabbit=true}
 local entity={prefab="rock",Network=true,IsValid=yes,entity={IsVisible=yes}}
-local sends=0
+entity.entity.GetParent=no
+entity.HasTag=no
+ThePlayer.Transform={GetWorldPosition=function() return 0,0,0 end}
+local dist=4
+ThePlayer.GetDistanceSqToInst=function() return dist end
+entity.Transform=ThePlayer.Transform
+local screenX=100
+TheSim={FindEntities=function() return {{prefab="rock"},entity} end,
+    GetScreenSize=function() return 800,600 end,
+    GetScreenPos=function() return screenX,200 end}
+local sends,badPayload=0,false
 function TheInput:GetWorldEntityUnderMouse() return entity end
 function TheInput:GetHUDEntityUnderMouse() return self.over end
 function SendModRPCToServer(k,op,obj,stamp)
-    assert(k=="request" and op=="creature" and obj==entity and stamp=="5:1")
+    if k~="request" or op~="creature" or obj~=entity or stamp~="5:1" then badPayload=true end
     sends=sends+1
 end
 key[13]()
@@ -427,18 +447,14 @@ light=.5 now=now+1 tick() assert(not PSSNight.active())
 PSSNight.cycle() assert(PSSNight.active())
 PSSNight.cycle() assert(not PSSNight.active())
 entity.prefab="rabbit"
-entity.entity.GetParent=no
-entity.HasTag=no
-ThePlayer.Transform={GetWorldPosition=function() return 0,0,0 end}
-local dist=400.1
-ThePlayer.GetDistanceSqToInst=function() return dist end
-entity.Transform=ThePlayer.Transform
-local screenX=100
-TheSim={FindEntities=function() return {{prefab="rock"},entity} end,
-    GetScreenSize=function() return 800,600 end,
-    GetScreenPos=function() return screenX,200 end}
+dist=400.1
 PSSNearest() assert(sends==1)
 dist=400
+local stale=PSSCandidates()[1]
+rpc("@b","",true,true,"5:2")
+PSSPick(stale) assert(sends==1)
+rpc("@b","",true,true,"5:1")
+PSSShortcuts.toggle() key[13]() assert(sends==1)
 PSSNearest() assert(sends==2)
 for _,x in ipairs({-1,800,0/0}) do
     screenX=x
@@ -463,3 +479,22 @@ now=now+1 tick()
 assert(not PSSNight.active())
 rpc("","")
 print("PASS automatic sampling delay and unavailable sensor")
+
+rpc("@b","",true,true,"5:1")
+screenX=700
+entity.GUID=41
+local other=setmetatable({GUID=40},{__index=entity})
+TheSim.FindEntities=function() return {entity,other} end
+local list=PSSCandidates()
+assert(#list==2 and list[1].entity==other and list[2].side=="右")
+dist=401 PSSPick(list[2]) assert(sends==2)
+dist=2 entity.IsValid=no PSSPick(list[2]) assert(sends==2)
+entity.IsValid=yes entity.HasTag=function(_,tag) return tag=="NOCLICK" end
+PSSPick(list[2]) assert(sends==2)
+entity.HasTag=no
+rpc("@b","",true,false,"5:1")
+assert(#PSSCandidates()==0)
+PSSPick(list[2]) assert(sends==2)
+rpc("","")
+print("PASS equidistant order and stale, removed, unselectable or permission-lost targets")
+assert(not badPayload, "invalid payload sent inside protected call")

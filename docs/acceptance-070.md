@@ -91,3 +91,9 @@ Windows 测试账号仅加入隔离世界的管理员名单，专服实际返回
 ### English summary
 
 Two Windows shards and a Mac client completed native migrations in both directions while spectating. The player arrived at each destination in normal play with the local shard settings. In a separate two-client test, a Windows administrator granted temporary access, saved a speed change, restored launch settings and revoked access using the UI callbacks. The Mac client retained control in all 14 samples after revocation. The tests used isolated instrumentation and did not measure physical mouse targeting.
+
+### 原生控制和目标列表
+
+构建 768999，Windows 图形客户端与本地独立地表服，加载 Aerial View。通过 Input:OnRawKey 分发上方向键按下与松开，默认组合键关闭，镜头距离 30 保持不变，未开始观战。自由观战后悬浮栏显示两只暂停 AI 的兔子，调用第二个按钮回调，客户端和服务端均确认跟随兔子。退出后客户端删除悬浮栏，服务器清除会话与免伤。通过实际个人面板按钮回调开启、再关闭组合键。
+
+此轮没有逐像素点击或比对实体 GUID。Shift 加方向键、聊天和轮盘保护以 Lua 回归为准；真实组合键输入位于专服采样结束后，不作为通过证据。其他客户端模组仅做输入路径检查，仍需分别与组合加载验收。

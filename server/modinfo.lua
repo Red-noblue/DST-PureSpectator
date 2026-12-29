@@ -1,5 +1,5 @@
 name = "纯观战 | Pure Spectator [Beta]"
-description = "Tab 打开观战面板，支持同分片跟随、独立自由观战、权限管理及设置。默认实时授权。从陆地按 Shift+↑ 开始或退出，Shift+←/→ 切人，WASD 自由移动，Shift+空格恢复跟随。\nSame-shard spectator mode. Admins grant access via Tab. Start on land. Shift+Up toggles, Shift+Left/Right cycles, WASD roams, Shift+Space follows. Test world recommended."
+description = "在原生玩家列表（默认 Tab）打开观战面板。使用悬浮栏和原生移动、旋转、缩放操作。Shift 组合键默认关闭，可在我的观战开启。默认由管理员授权。\nOpen the scoreboard (Tab by default) to spectate. Use native movement and camera controls. Shift shortcuts are opt-in. Admins grant access by default."
 author = "PureSpectator"
 version = "0.7.0-dev"
 api_version = 10

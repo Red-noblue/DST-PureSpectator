@@ -92,6 +92,13 @@ board.pssOpen.click()
 assert(math.abs(current.root.children[1].scale-.94*5/6)<.0001)
 local data={rank=0,can=true,version=1,rules=PSSPolicy.rules,rows={{id="one",available=true}}}
 handlers.panel(data)
+local enabled=false
+PSSShortcuts={enabled=function() return enabled end,toggle=function() enabled=not enabled end}
+current:Draw()
+find(current,"组合键 关").click()
+assert(enabled)
+find(current,"组合键 开").click()
+assert(not enabled)
 assert(find(current,"跟随") and not find(current,"权限管理"))
 find(current,"跟随").click()
 assert(sent[2]=="watch" and sent[3]=="one" and current==hud)
@@ -219,3 +226,30 @@ PSSView.state("@one",true,false,"5:3","","")
 assert(not find(root,"附近目标"))
 PSSView.state("")
 print("PASS nearby control, wooden boat label, release and disabled jumps")
+
+local picked,scans=nil,0
+function PSSCandidates()
+    scans=scans+1
+    local list={}
+    for i=1,4 do list[i]={entity={prefab="rabbit"},d=i*i,side="左"} end
+    return list
+end
+function PSSPick(item) picked=item.d end
+PSSView.state("@one",true,true,"6:1","","")
+assert(scans==0)
+find(root,"选择目标").click()
+assert(find(root,"兔子 左 3") and not find(root,"兔子 左 4"))
+find(root,"机位").click()
+assert(not find(root,"兔子 左 3"))
+find(root,"选择目标").click()
+for _,w in ipairs(root.children) do
+    if not w.killed then
+        for _,btn in ipairs(w.children) do
+            if btn.x==260 then btn.click() break end
+        end
+    end
+end
+find(root,"兔子 左 4").click()
+assert(picked==16 and scans==2 and not find(root,"兔子 左 4"))
+PSSView.state("")
+print("PASS local shortcut switch, paged picks, slot exclusion and one scan per open")

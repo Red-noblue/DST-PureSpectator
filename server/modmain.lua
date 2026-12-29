@@ -672,7 +672,7 @@ local function request(p,step,id,stamp)
         if not x or (x-px)^2+(z-pz)^2>400 then return notice(p,"请指向附近可跟随的生物或木船") end
         s.creature,s.free,s.ox,s.oz=id,true,0,0
         follow(p)
-        if sessions[p]==s and s.creature then sync(p,s,"目标跟随中，WASD 调整位置") end
+        if sessions[p]==s and s.creature then sync(p,s,"目标跟随中，使用移动键调整位置") end
         return
     end
     if step=="mark" or step=="recall" then return bookmark(p,s,step,id,stamp) end

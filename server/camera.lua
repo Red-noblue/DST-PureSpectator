@@ -3,7 +3,12 @@ local ns = "PureSpectatorServer"
 local owner, focus, target, timer, cameraRoam, viewStamp
 local function ready()
     local p = G.ThePlayer
-    return p and p.HUD and G.TheFrontEnd:GetActiveScreen() == p.HUD and not p.HUD:HasInputFocus()
+    local h=p and p.HUD
+    if not h or G.TheFrontEnd:GetActiveScreen()~=h or h:HasInputFocus() then return false end
+    local menu=h.controls and h.controls.craftingmenu
+    return not ((menu and menu.focus) or (h.IsCraftingOpen and h:IsCraftingOpen())
+        or (h.IsSpellWheelOpen and h:IsSpellWheelOpen()) or (h.IsCommandWheelOpen and h:IsCommandWheelOpen())
+        or (G.TheCamera and G.TheCamera.cutscene))
 end
 local waitRelease = false
 local function direction()
@@ -14,7 +19,8 @@ local function direction()
     local x = axis(G.CONTROL_MOVE_RIGHT,G.CONTROL_MOVE_LEFT)
     local y = axis(G.CONTROL_MOVE_DOWN,G.CONTROL_MOVE_UP)
     if x == 0 and y == 0 then waitRelease=false return end
-    if waitRelease or not ready() then return end
+    if not ready() then waitRelease=true end
+    if waitRelease then return end
     local r,d = G.TheCamera:GetRightVec(),G.TheCamera:GetDownVec()
     return r.x*x+d.x*y,r.z*x+d.z*y
 end
@@ -162,6 +168,7 @@ function PSSNight.cycle()
     else automatic,nextLight=true,0 updateLight() end
 end
 
+local canPick,canResume
 local function reset(keepNight)
     if not keepNight then automatic=false clearNight() end
     if timer then timer:Cancel() end
@@ -171,6 +178,8 @@ end
 
 AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump,stamp,slots,creature)
     if id=="" or owner~=G.ThePlayer then automatic=false clearNight() end
+    canPick=roam and jump and id~=""
+    canResume=G.string.sub(id,1,1)=="@" and #id>1
     viewStamp=stamp
     local free = G.string.sub(id,1,1)=="@"
     if PSSView then PSSView.state(id,roam,jump,stamp,slots,creature) end
@@ -235,46 +244,67 @@ AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump,stamp,slots,creature
 end)
 
 if G.TheNet:IsDedicated() then return end
+-- Keyboard shortcuts are local and opt-in. Never consume another mod's events.
+local shortcuts=false
+PSSShortcuts={enabled=function() return shortcuts end,toggle=function() shortcuts=not shortcuts end}
+local function chord()
+    local input=G.TheInput
+    return shortcuts and ready() and input:IsKeyDown(G.KEY_SHIFT)
+        and not (G.KEY_CTRL and input:IsKeyDown(G.KEY_CTRL))
+        and not (G.KEY_ALT and input:IsKeyDown(G.KEY_ALT))
+end
 local function bind(key,step)
     G.TheInput:AddKeyDownHandler(key,function()
-        if G.TheInput:IsKeyDown(G.KEY_SHIFT) and ready() then
-            if step == 2 and not owner then return end
-            waitRelease = true
-            SendModRPCToServer(GetModRPC(ns,"request"),step)
-        end
+        if not chord() or (step~=0 and (not owner or owner~=G.ThePlayer)) then return end
+        if step==2 and not canResume then return end
+        waitRelease=true
+        SendModRPCToServer(GetModRPC(ns,"request"),step)
     end)
 end
-local function pick(v)
-    if not owner or owner~=G.ThePlayer or not ready() then return end
-    if not v or not PSSSpecies[v.prefab] or not v.Network or not v:IsValid() or not v.entity:IsVisible() then
-        if G.ChatHistory then G.ChatHistory:OnSystemMessage("[观战] 请指向生物或木船，也可点击附近目标") end
+local function candidate(v)
+    if not v or not PSSSpecies[v.prefab] or not v:IsValid() or not v.Network or not v.Transform
+        or not v.entity:IsVisible() or v.entity:GetParent() or v:HasTag("dead")
+        or v:HasTag("INLIMBO") or v:HasTag("NOCLICK") or v:HasTag("invisible") or v:HasTag("player") then return end
+    local d=owner:GetDistanceSqToInst(v)
+    if not (d<=400) then return end
+    local w,h=G.TheSim:GetScreenSize()
+    local x,y=G.TheSim:GetScreenPos(v.Transform:GetWorldPosition())
+    if x and y and x>=0 and x<w and y>=0 and y<h then
+        return {entity=v,d=d,side=x<w/3 and "左" or x>2*w/3 and "右" or "中",stamp=viewStamp,viewer=owner}
+    end
+end
+local function selecting()
+    return canPick and owner and owner==G.ThePlayer and ready()
+end
+function PSSCandidates()
+    local list={}
+    if selecting() then
+        local x,y,z=owner.Transform:GetWorldPosition()
+        for _,v in G.ipairs(G.TheSim:FindEntities(x,y,z,20,nil,{"INLIMBO","NOCLICK","invisible","player"})) do
+            local item=candidate(v)
+            if item then list[#list+1]=item end
+        end
+        G.table.sort(list,function(a,b)
+            return a.d<b.d or (a.d==b.d and a.entity.GUID<b.entity.GUID)
+        end)
+    end
+    return list
+end
+function PSSPick(item)
+    if not selecting() then return end
+    if not item or item.viewer~=owner or item.stamp~=viewStamp or not candidate(item.entity) then
+        if G.ChatHistory then G.ChatHistory:OnSystemMessage("[观战] 未找到有效目标，请重新选择") end
         return
     end
-    local ok=G.pcall(SendModRPCToServer,GetModRPC(ns,"request"),"creature",v,viewStamp)
+    local ok=G.pcall(SendModRPCToServer,GetModRPC(ns,"request"),"creature",item.entity,viewStamp)
     if not ok and G.ChatHistory then G.ChatHistory:OnSystemMessage("[观战] 无法发送跟随目标") end
 end
-function PSSNearest()
-    if not owner or owner~=G.ThePlayer or not ready() then return end
-    local x,y,z=owner.Transform:GetWorldPosition()
-    local w,h=G.TheSim:GetScreenSize()
-    local best,distance=nil,401
-    for _,v in G.ipairs(G.TheSim:FindEntities(x,y,z,20,nil,{"INLIMBO","NOCLICK","invisible","player"})) do
-        if PSSSpecies[v.prefab] and v.Network and v:IsValid() and v.entity:IsVisible()
-            and not v.entity:GetParent() and not v:HasTag("dead") then
-            local d=owner:GetDistanceSqToInst(v)
-            if d<=400 and d<distance then
-                local sx,sy=G.TheSim:GetScreenPos(v.Transform:GetWorldPosition())
-                if sx and sy and sx>=0 and sx<w and sy>=0 and sy<h then best,distance=v,d end
-            end
-        end
-    end
-    pick(best)
-end
+function PSSNearest() PSSPick(PSSCandidates()[1]) end
 if G.KEY_F then
     G.TheInput:AddKeyDownHandler(G.KEY_F,function()
-        if not owner or owner~=G.ThePlayer or not ready() or not G.TheInput:IsKeyDown(G.KEY_SHIFT)
-            or G.TheInput:GetHUDEntityUnderMouse() then return end
-        pick(G.TheInput:GetWorldEntityUnderMouse())
+        if chord() and selecting() and not G.TheInput:GetHUDEntityUnderMouse() then
+            PSSPick(candidate(G.TheInput:GetWorldEntityUnderMouse()))
+        end
     end)
 end
 bind(G.KEY_SPACE,2)

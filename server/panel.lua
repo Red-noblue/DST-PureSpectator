@@ -156,7 +156,13 @@ function Panel:Personal()
     end
     local status=not d.can and "尚无观战权限" or not d.active and "未观战"
         or mode=="free" and "自由移动" or "跟随中 · "..name(target)
-    label(b,status,0,105,26,620,gold)
+    label(b,status,-72,105,26,470,gold)
+    if PSSShortcuts then
+        button(b,PSSShortcuts.enabled() and "组合键 开" or "组合键 关",285,105,150,function()
+            PSSShortcuts.toggle()
+            self:Draw()
+        end,36):SetHoverText("仅本次世界。Shift + ↑ 开关，← → 切人，空格恢复，F 选目标。可能与其他模组冲突。")
+    end
     local first,last=self:Pages(list,3)
     if #list==0 then label(b,"本分片暂无可跟随的玩家",0,5,25) end
     for i=first,last do
@@ -366,6 +372,8 @@ AddClassPostConstruct("screens/playerstatusscreen",function(board)
     end
 end)
 
+local names={boat="木船",rabbit="兔子",chester="切斯特",glommer="格罗姆",beefalo="牛",dragonfly="龙蝇"}
+local choices,page
 local function drawBar()
     if not bar then return end
     bar:KillAllChildren()
@@ -379,7 +387,6 @@ local function drawBar()
         button(bar,"附近目标",301,0,104,PSSNearest,38)
     end
     if creature then
-        local names={boat="木船",rabbit="兔子",chester="切斯特",glommer="格罗姆",beefalo="牛",dragonfly="龙蝇"}
         title="跟随 · "..(names[creature] or "生物")
         button(bar,"解除",301,0,104,function() send("request","creature","",viewStamp) end,38)
     end
@@ -388,7 +395,7 @@ local function drawBar()
     center.text:SetTruncatedString(title,253,22,true)
     center:SetHoverText("打开观战面板")
     button(bar,">",172,0,43,function() act(1) end,39)
-    button(bar,"–",220,0,40,function() collapsed=true drawBar() end,36)
+    button(bar,"–",220,0,40,function() choices=nil collapsed=true drawBar() end,36)
     if PSSNight then
         button(bar,PSSNight.label(),-253,0,104,function()
             PSSNight.cycle()
@@ -404,6 +411,7 @@ local function drawBar()
     end
     if mode=="free" and allowRoam and allowJump and viewStamp and viewStamp~="" then
         actions[#actions+1]={showMarks and "收起机位" or "机位",function()
+            choices=nil
             showMarks=not showMarks
             drawBar()
         end}
@@ -425,6 +433,28 @@ local function drawBar()
                     button(bar,"收藏 "..slot,x,-84,138,save,38)
                 end
             end
+        end
+    end
+    if not creature and allowRoam and allowJump and PSSCandidates then
+        actions[#actions+1]={choices and "收起目标" or "选择目标",function()
+            showMarks=false
+            if choices then choices=nil else choices,page=PSSCandidates(),1 end
+            drawBar()
+        end}
+        if choices then
+            if #choices==0 then label(bar,"暂无附近目标，收起后可重新查找",0,-84,22,450,gold) end
+            local first=(page-1)*3+1
+            for i=first,G.math.min(first+2,#choices) do
+                local item=choices[i]
+                local title=(names[item.entity.prefab] or "生物").." "..item.side.." "..G.math.floor(G.math.sqrt(item.d)+.5)
+                button(bar,title,(i-first-1)*155,-84,150,function()
+                    choices=nil
+                    drawBar()
+                    PSSPick(item)
+                end,38)
+            end
+            if page>1 then button(bar,"<",-260,-84,44,function() page=page-1 drawBar() end,38) end
+            if first+2<#choices then button(bar,">",260,-84,44,function() page=page+1 drawBar() end,38) end
         end
     end
     actions[#actions+1]={"退出观战",function() act("exit") end}
@@ -461,6 +491,7 @@ local function attach()
     drawBar()
 end
 PSSView={state=function(id,roam,jump,stamp,marks,kind)
+    choices=nil
     creature=kind and kind~="" and kind or nil
     viewStamp,slots=stamp,marks or ""
     if id=="" or not jump or not roam then showMarks=false end
