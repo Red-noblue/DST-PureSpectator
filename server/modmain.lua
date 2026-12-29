@@ -432,6 +432,9 @@ AddModRPCHandler(ns,"move",function(p,dx,dz)
     if not s or warned(p) or not rules.roam or G.type(dx) ~= "number" or G.type(dz) ~= "number" then return end
     local danger=returnReason(p,s)
     if danger then return stop(p,danger) end
+    if not policy.can(p) or not alive(p) or not p.components.health:IsInvincible() then
+        return stop(p,"观战权限或保护已失效")
+    end
     local length = G.math.sqrt(dx*dx+dz*dz)
     if not (length > .001 and length <= 2) then return end
     local now = G.GetTime()
@@ -445,14 +448,14 @@ AddModRPCHandler(ns,"move",function(p,dx,dz)
     local x,_,z = p.Transform:GetWorldPosition()
     local distance = rules.speed * dt / length
     if s.creature then
-        if p.components.health:IsInvincible() and policy.can(p) and rules.jump then
+        if rules.jump then
             trackCreature(p,s,dx*distance,dz*distance)
         end
         return
     end
     x,z = x+dx*distance,z+dz*distance
     local map = G.TheWorld.Map
-    if p.components.health:IsInvincible() and allowed(x,z)
+    if allowed(x,z)
         and not map:GetPlatformAtPoint(x,z) and not conflict(nearby(x,z),x,z,p) then
         p.Physics:Teleport(x,0,z)
     end

@@ -429,8 +429,17 @@ entity.entity.GetParent=no
 entity.HasTag=no
 ThePlayer.Transform={GetWorldPosition=function() return 0,0,0 end}
 ThePlayer.GetDistanceSqToInst=function() return 1 end
-TheSim={FindEntities=function() return {{prefab="rock"},entity} end}
+entity.Transform=ThePlayer.Transform
+local screenX=100
+TheSim={FindEntities=function() return {{prefab="rock"},entity} end,
+    GetScreenSize=function() return 800,600 end,
+    GetScreenPos=function() return screenX,200 end}
 PSSNearest() assert(sends==2)
+for _,x in ipairs({-1,800,0/0}) do
+    screenX=x
+    PSSNearest()
+    assert(sends==2)
+end
 PSSNight.cycle()
 rpc("","")
 assert(PSSNight.label()=="夜视关")

@@ -256,12 +256,16 @@ end
 function PSSNearest()
     if not owner or owner~=G.ThePlayer or not ready() then return end
     local x,y,z=owner.Transform:GetWorldPosition()
+    local w,h=G.TheSim:GetScreenSize()
     local best,distance=nil,401
     for _,v in G.ipairs(G.TheSim:FindEntities(x,y,z,20,nil,{"INLIMBO","NOCLICK","invisible","player"})) do
         if PSSSpecies[v.prefab] and v.Network and v:IsValid() and v.entity:IsVisible()
             and not v.entity:GetParent() and not v:HasTag("dead") then
             local d=owner:GetDistanceSqToInst(v)
-            if d<distance then best,distance=v,d end
+            if d<distance then
+                local sx,sy=G.TheSim:GetScreenPos(v.Transform:GetWorldPosition())
+                if sx and sy and sx>=0 and sx<w and sy>=0 and sy<h then best,distance=v,d end
+            end
         end
     end
     pick(best)
