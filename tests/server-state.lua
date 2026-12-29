@@ -547,3 +547,26 @@ end
 leaveDuringFade(true)
 leaveDuringFade(false)
 print("PASS distinguish a migrating target during the native fade from a later disconnect")
+
+-- Rejoining with the same userid must not silently reattach the old view.
+for _,roam in ipairs({true,false}) do
+    local p,t=player("observer",10),player("departing",77)
+    AllPlayers={p,t}
+    PSSPolicy.rules.roam=roam
+    act(p,"watch",t.userid)
+    assert(p.update and p.x==77)
+    t:OnDespawn()
+    local replacement=player("departing",144)
+    AllPlayers={p,replacement}
+    p:update()
+    assert(reason:find("目标已离开当前分片",1,true))
+    if roam then
+        assert(p.update and p.x==77 and p.pss_watching)
+        now=now+1
+        p:update()
+        assert(p.x==77,"new player entity silently captured the camera")
+        act(p,"exit")
+    end
+    assert(not p.update and p.x==10 and not p.pss_watching and not p.noplayerindicator)
+end
+print("PASS target disconnect and same-account rejoin with and without free view")

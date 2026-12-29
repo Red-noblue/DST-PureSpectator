@@ -29,3 +29,7 @@ jobs:
       - run: lua5.1 tests/server-marks.lua
       - run: lua5.1 tests/server-creature.lua
       - run: lua5.1 tests/soak-run.lua boat
+      - name: Check the server archive
+        run: |
+          git archive --format=zip --prefix=PureSpectatorServer/ -o "$RUNNER_TEMP/spectator.zip" HEAD:server
+          python3 tests/check-package.py "$RUNNER_TEMP/spectator.zip"
