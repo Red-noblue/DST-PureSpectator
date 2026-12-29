@@ -23,15 +23,18 @@ for _,key in G.ipairs({"roam","ocean","jump","limit","notify"}) do
 end
 local rules, permanent, managers, temporary = {}, {}, {}, {}
 local revision = 0
-local function copy(t)
+local function copyGrants(t)
     local result={}
     if G.type(t)=="table" then
-        for k,v in G.pairs(t) do result[k]=v end
+        for id,v in G.pairs(t) do
+            if G.type(id)=="string" and id~="" and v==true then result[id]=true end
+        end
     end
     return result
 end
 local function load(data)
-    permanent, managers, temporary = copy(data.permanent), copy(data.managers), {}
+    if G.type(data)~="table" then data={} end
+    permanent, managers, temporary = copyGrants(data.permanent), copyGrants(data.managers), {}
     for k,v in G.pairs(defaults) do
         rules[k] = v
         if G.type(data.rules)=="table" and valid(k,data.rules[k]) then rules[k] = data.rules[k] end
@@ -48,7 +51,7 @@ AddPrefabPostInit("world", function(world)
         for k,v in G.pairs(rules) do
             if v ~= defaults[k] then overrides[k] = v end
         end
-        data.purespectator06 = {rules=overrides,permanent=copy(permanent),managers=copy(managers)}
+        data.purespectator06 = {rules=overrides,permanent=copyGrants(permanent),managers=copyGrants(managers)}
         if save then return save(w,data,...) end
     end
     world.OnLoad = function(w,data,...)

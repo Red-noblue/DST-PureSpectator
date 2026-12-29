@@ -55,3 +55,13 @@ Only values differing from launch settings are saved per shard. A missing field 
 To test from source, skip the Workshop download and copy [server](../server) to `mods/PureSpectatorServer` on the server and each test client. Replace the key above with `["PureSpectatorServer"]`. Enable only one copy.
 
 如需从源码测试，跳过工坊下载，在服务器和每位测试玩家的游戏目录中将 [server](../server) 复制为 `mods/PureSpectatorServer`，将上面的配置键改为 `["PureSpectatorServer"]`。请勿同时启用本地版和工坊版。
+
+### Upgrading a test world from 0.6.0 / 从 0.6.0 升级测试世界
+
+1. Stop both shards and back up the entire cluster. Keep a matching copy of the old mod. Test on a separate copy with distinct ports.
+2. Upgrade both shards together. Check each shard's access mode, movement rules, speed, spectator limit, and managers before inviting players. Missing fields inherit launch settings. Only boolean `true` entries keyed by a nonempty user ID restore saved grants and manager roles.
+3. To roll back, stop both shards and restore the matching cluster backup and mod together. Avoid mixing surface and cave snapshots from different points in time.
+
+1. 停止地表和洞穴，备份整个集群与对应版本的模组。在使用独立端口的副本上试升级。
+2. 两个分片一起升级。邀请玩家前分别检查准入、移动、速度、观战上限和管理员。旧档缺失字段继承开服设置。仅恢复以非空用户 ID 为键、值为布尔型 `true` 的长期授权与观战管理员身份。
+3. 回退前停止两个分片，同时恢复配套的集群备份与模组。避免混用不同时间点的地表和洞穴存档。

@@ -58,3 +58,38 @@ w:OnLoad(save)
 assert(surface.rank(manager)==1 and not surface.rules.roam and surface.grant(temp)=="none")
 assert(cave.rules.access=="all" and cave.rules.roam and cave.rank(manager)==0)
 print("PASS old save, inherited config, rollback, shard isolation and guarded reset")
+
+for _,bad in ipairs({true,42,"broken"}) do
+    local damaged=shard({jump=false},{purespectator06=bad})
+    assert(not damaged.rules.jump and not damaged.can(guest))
+end
+local mixed,world=shard({notify=true},{purespectator06={
+    rules={roam=false,speed="15"},permanent={guest="false",temp=true,[""]=true},
+    managers={mgr=1,guest={},host=true,[12]=true},
+}})
+assert(not mixed.rules.roam and mixed.rules.speed==10 and mixed.rules.notify)
+assert(not mixed.can(guest) and mixed.rank(manager)==0 and mixed.grant(temp)=="long")
+local clean={}
+world:OnSave(clean)
+local stored=clean.purespectator06
+assert(stored.managers.host and not stored.managers[12] and not stored.permanent[""])
+assert(not stored.permanent.guest and stored.permanent.temp and not stored.managers.mgr)
+print("PASS malformed shard records fail closed without losing valid grants or false settings")
+
+-- Snapshots must not alias either the live grants or the original loaded data.
+local source={purespectator06={managers={mgr=true},permanent={guest=true}}}
+local live,instance=shard({},source)
+source.purespectator06.managers.mgr=nil
+source.purespectator06.permanent.guest=nil
+assert(live.rank(manager)==1 and live.grant(guest)=="long")
+local before={}
+instance:OnSave(before)
+assert(live.change(host,manager,"demote"))
+assert(live.change(host,guest,"revoke"))
+local after={}
+instance:OnSave(after)
+instance:OnLoad(before)
+assert(live.rank(manager)==1 and live.grant(guest)=="long")
+instance:OnLoad(after)
+assert(live.rank(manager)==0 and live.grant(guest)=="none")
+print("PASS saved access snapshots stay independent across grant changes and rollback")
