@@ -20,6 +20,8 @@ Use the same five files from `server/` on each test node. Back up the world befo
 
 Hosting and dedicated servers share seven settings. A native admin can restore the current shard’s launch settings without removing grants or managers. The default view uses the game’s own lighting.
 
+In free mode, use the floating bar to save, recall or overwrite up to three positions. Both roaming and jumping must be enabled. Exiting clears all slots.
+
 ```lua
 configuration_options = {
     admins = "grant", roam = true, ocean = true, jump = true,

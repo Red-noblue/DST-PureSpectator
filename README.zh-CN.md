@@ -20,6 +20,8 @@
 
 建房和专服共用七项设置。原生管理员可以恢复本分片的开服设置，保留授权和管理员身份。视野沿用原生光照。
 
+自由观战时点击悬浮栏「机位」，可收藏、返回或确认覆盖三个临时位置。需要开启自由移动和传送，退出观战后清空。
+
 ```lua
 configuration_options = {
     admins = "grant", roam = true, ocean = true, jump = true,

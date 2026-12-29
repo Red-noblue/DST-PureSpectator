@@ -115,10 +115,10 @@ local function reset()
     owner,focus,target,timer = nil,nil,nil,nil
 end
 
-AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump,stamp)
+AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump,stamp,slots)
     viewStamp=stamp
     local free = G.string.sub(id,1,1)=="@"
-    if PSSView then PSSView.state(id,roam,jump) end
+    if PSSView then PSSView.state(id,roam,jump,stamp,slots) end
     if msg~="" and G.ChatHistory then G.ChatHistory:OnSystemMessage("[观战] "..msg) end
     if id~="" and not free and owner and owner==G.ThePlayer and target and target.userid==id and target:IsValid()
         and focus and focus.inst:IsValid() and cameraRoam==roam then return end

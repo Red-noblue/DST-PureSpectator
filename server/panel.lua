@@ -1,6 +1,6 @@
 local G, ns = GLOBAL, "PureSpectatorServer"
 local panel, bar, collapsed, active, mode, target, allowRoam, allowJump
-local open
+local open,viewStamp,slots,showMarks
 AddUserCommand("obpanel",{
     prettyname="观战面板",desc="打开当前分片观战面板",permission=G.COMMAND_PERMISSION.USER,
     slash=true,servermenu=false,usermenu=false,params={},
@@ -388,6 +388,31 @@ local function drawBar()
     elseif mode=="follow" and allowRoam then
         actions[#actions+1]={"自由移动",function() act("free") end}
     end
+    if mode=="free" and allowRoam and allowJump and viewStamp and viewStamp~="" then
+        actions[#actions+1]={showMarks and "收起机位" or "机位",function()
+            showMarks=not showMarks
+            drawBar()
+        end}
+        if showMarks then
+            local stamp=viewStamp
+            for i=1,3 do
+                local slot=i
+                local x=(i-2)*143
+                local filled=G.string.sub(slots,i,i)=="1"
+                local function save() send("request","mark",slot,stamp) end
+                if filled then
+                    button(bar,"返回 "..slot,x,-84,138,function()
+                        send("request","recall",slot,stamp)
+                    end,38)
+                    button(bar,"覆盖 "..slot,x,-126,138,function()
+                        ask("覆盖机位 "..slot,"将此机位替换为当前观战位置？",save)
+                    end,38)
+                else
+                    button(bar,"收藏 "..slot,x,-84,138,save,38)
+                end
+            end
+        end
+    end
     actions[#actions+1]={"退出观战",function() act("exit") end}
     for i,a in G.ipairs(actions) do button(bar,a[1],(i-(#actions+1)/2)*143,-42,138,a[2],38) end
 end
@@ -421,7 +446,9 @@ local function attach()
     end
     drawBar()
 end
-PSSView={state=function(id,roam,jump)
+PSSView={state=function(id,roam,jump,stamp,marks)
+    viewStamp,slots=stamp,marks or ""
+    if id=="" or not jump or not roam then showMarks=false end
     active=id~="" and G.ThePlayer or nil
     mode=G.string.sub(id,1,1)=="@" and "free" or "follow"
     target=mode=="free" and G.string.sub(id,2) or id

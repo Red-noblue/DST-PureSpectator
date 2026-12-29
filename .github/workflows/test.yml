@@ -26,3 +26,4 @@ jobs:
       - run: lua5.1 tests/bookmark.lua
       - run: lua5.1 tests/server-domain.lua
       - run: lua5.1 tests/server-cleanup.lua
+      - run: lua5.1 tests/server-marks.lua

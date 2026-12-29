@@ -5,8 +5,8 @@ local policy = PSSPolicy
 local rules = policy.rules
 local serial = 0
 local sessions = {}
-local function reply(p, id, msg, stamp)
-    SendModRPCToClient(GetClientModRPC(ns, "state"), p.userid, id or "", msg, rules.roam, rules.jump, stamp or "")
+local function reply(p, id, msg, stamp, slots)
+    SendModRPCToClient(GetClientModRPC(ns, "state"), p.userid, id or "", msg, rules.roam, rules.jump, stamp or "", slots or "")
 end
 
 -- Separate feedback from camera state: notices must never reset a live view.
@@ -295,7 +295,9 @@ local function sync(p,s,msg)
     s.view=(s.view or 0)+1
     s.stamp=s.serial..":"..s.view
     s.viewId=s.free and ("@"..id) or id
-    reply(p,s.viewId,msg or "",s.stamp)
+    local m=s.marks
+    local slots=m and ((m[1] and "1" or "0")..(m[2] and "1" or "0")..(m[3] and "1" or "0"))
+    reply(p,s.viewId,msg or "",s.stamp,slots)
 end
 
 -- Never save a camera coordinate. Recheck terrain on each snapshot and exit.
@@ -545,6 +547,37 @@ local function find(id)
     end
 end
 
+-- Only a slot number crosses the network. Never overwrite the return point.
+local function bookmark(p,s,op,id,stamp)
+    if not s or not s.free or not s.stamp or stamp~=s.stamp
+        or (id~=1 and id~=2 and id~=3) then return end
+    if not rules.roam or not policy.can(p) or not p.components.health:IsInvincible() then
+        return stop(p,"观战权限或保护已失效")
+    end
+    if not rules.jump then return notice(p,"服务器未开放机位传送") end
+    local now=G.GetTime()
+    if p._pss_next and now<p._pss_next then return end
+    p._pss_next=now+.25
+    local function safe(x,z)
+        return safePoint(x,z) and not conflict(nearby(x,z),x,z,p)
+    end
+    local x,_,z=p.Transform:GetWorldPosition()
+    if not safe(x,z) then return stop(p,"当前位置不安全，已结束观战") end
+    s.marks=s.marks or {}
+    local m=s.marks[id]
+    if op=="mark" then
+        s.marks[id]={world=G.TheWorld,x=x,z=z}
+        return sync(p,s,"已收藏机位 "..id)
+    end
+    if not m then return notice(p,"该机位尚未收藏") end
+    if m.world~=G.TheWorld or not safe(m.x,m.z) then
+        s.marks[id]=nil
+        return sync(p,s,"机位 "..id.." 已失效，请重新收藏")
+    end
+    p.Physics:Teleport(m.x,0,m.z)
+    sync(p,s,"已返回机位 "..id)
+end
+
 local function request(p,step,id,stamp)
     local s = sessions[p]
     if step=="missing" then
@@ -558,6 +591,7 @@ local function request(p,step,id,stamp)
     local danger=s and returnReason(p,s)
     if danger then return stop(p,danger) end
     if s and warned(p) then return notice(p,"蚁狮塌陷锁定，暂不能移动") end
+    if step=="mark" or step=="recall" then return bookmark(p,s,step,id,stamp) end
     if step==2 then
         if not s or not s.free then return end
         if not eligible(s.target) then return notice(p,"请先选择观战目标") end
