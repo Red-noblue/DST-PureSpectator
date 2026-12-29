@@ -178,7 +178,7 @@ PSSView.state("")
 print("PASS floating slot selection, recall, confirmation and disabling jump")
 
 local night=false
-PSSNight={toggle=function() night=not night end,active=function() return night end}
+PSSNight={cycle=function() night=not night end,label=function() return night and "关夜视" or "夜视" end}
 PSSView.state("@one",true,true,"4:1","","rabbit")
 find(root,"夜视").click()
 assert(night)

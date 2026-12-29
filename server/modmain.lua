@@ -398,6 +398,7 @@ end
 
 -- Keep the original player for resume. A creature never becomes a user.
 local species={rabbit=true,chester=true,glommer=true,beefalo=true,dragonfly=true}
+PSSSpecies=species
 local function creaturePoint(p,v)
     if G.type(v)~="table" or not v.GUID or G.Ents[v.GUID]~=v or not species[v.prefab]
         or not v:IsValid() or not v.Network or v:IsAsleep() or not v.entity:IsVisible()

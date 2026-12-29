@@ -411,3 +411,41 @@ rpc("","")
 key[13]()
 assert(sends==1)
 print("PASS Shift+F sends the hovered entity only from an active world view")
+
+local light=1
+ThePlayer.LightWatcher={GetLightValue=function() return light end}
+ThePlayer.components.playervision=v
+rpc("@b","",true,true,"5:1")
+PSSNight.cycle()
+assert(PSSNight.label()=="自动夜视" and not PSSNight.active())
+light=.05 now=now+1 tick() assert(PSSNight.active())
+light=.15 now=now+1 tick() assert(PSSNight.active())
+light=.5 now=now+1 tick() assert(not PSSNight.active())
+PSSNight.cycle() assert(PSSNight.active())
+PSSNight.cycle() assert(not PSSNight.active())
+PSSSpecies={rabbit=true}
+entity.prefab="rabbit"
+entity.entity.GetParent=no
+entity.HasTag=no
+ThePlayer.Transform={GetWorldPosition=function() return 0,0,0 end}
+ThePlayer.GetDistanceSqToInst=function() return 1 end
+TheSim={FindEntities=function() return {{prefab="rock"},entity} end}
+PSSNearest() assert(sends==2)
+PSSNight.cycle()
+rpc("","")
+assert(PSSNight.label()=="夜视关")
+PSSNearest() assert(sends==2)
+print("PASS light hysteresis, manual cycle, nearest creature and exit")
+rpc("@b","",true,true,"5:1")
+light=.01 now=now+1
+PSSNight.cycle()
+assert(PSSNight.active())
+light=.6 now=now+.1 tick()
+assert(PSSNight.active())
+now=now+.5 tick()
+assert(not PSSNight.active())
+ThePlayer.LightWatcher=nil
+now=now+1 tick()
+assert(not PSSNight.active())
+rpc("","")
+print("PASS automatic sampling delay and unavailable sensor")

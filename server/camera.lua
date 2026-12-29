@@ -111,6 +111,7 @@ end
 
 -- Client only. Never change the followed player's vision or create a light.
 local source,vision,viewer={},nil,nil
+local automatic,nextLight=false,0
 local function clearNight()
     local v,p=vision,viewer
     vision,viewer=nil,nil
@@ -122,7 +123,7 @@ local function clearNight()
 end
 PSSNight={
     active=function() return vision~=nil end,
-    toggle=function()
+    toggle=function(quiet)
         if vision then clearNight() return end
         if not owner or owner~=G.ThePlayer then return end
         local v=owner.components.playervision
@@ -131,7 +132,7 @@ PSSNight={
             or not v.forcednightvisionstack or #v.forcednightvisionstack>0
             or v:HasNightVision() or v.overridecctable or v.nonightvisioncc
             or v.forcednightvisionambienttable then
-            if G.ChatHistory then G.ChatHistory:OnSystemMessage("[观战] 保留当前视野，未额外开启夜视") end
+            if not quiet and G.ChatHistory then G.ChatHistory:OnSystemMessage("[观战] 保留当前视野，未额外开启夜视") end
             return
         end
         vision,viewer=v,owner
@@ -140,15 +141,36 @@ PSSNight={
     end,
 }
 
+local function updateLight()
+    if not automatic or not owner or owner~=G.ThePlayer or G.GetTime()<nextLight then return end
+    nextLight=G.GetTime()+.5
+    local watcher=owner.LightWatcher
+    local light=watcher and watcher.GetLightValue and watcher:GetLightValue()
+    if G.type(light)~="number" or light~=light then clearNight() return end
+    if light<.10 and not vision then PSSNight.toggle(true)
+    elseif light>.18 and vision then clearNight() end
+end
+function PSSNight.label()
+    return automatic and "自动夜视" or (vision and "常亮" or "夜视关")
+end
+function PSSNight.cycle()
+    if not owner or owner~=G.ThePlayer then return end
+    if automatic then
+        automatic=false
+        if not vision then PSSNight.toggle() end
+    elseif vision then clearNight()
+    else automatic,nextLight=true,0 updateLight() end
+end
+
 local function reset(keepNight)
-    if not keepNight then clearNight() end
+    if not keepNight then automatic=false clearNight() end
     if timer then timer:Cancel() end
     release()
     owner,focus,target,timer = nil,nil,nil,nil
 end
 
 AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump,stamp,slots,creature)
-    if id=="" or viewer~=G.ThePlayer then clearNight() end
+    if id=="" or owner~=G.ThePlayer then automatic=false clearNight() end
     viewStamp=stamp
     local free = G.string.sub(id,1,1)=="@"
     if PSSView then PSSView.state(id,roam,jump,stamp,slots,creature) end
@@ -172,6 +194,7 @@ AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump,stamp,slots,creature
     timer = owner:DoPeriodicTask(2*G.FRAMES,function()
         if owner ~= G.ThePlayer then reset() return end
         if vision and vision~=owner.components.playervision then clearNight() end
+        updateLight()
         local dx,dz = direction()
         if dx and roam~=false then
             if not free then
@@ -221,15 +244,33 @@ local function bind(key,step)
         end
     end)
 end
+local function pick(v)
+    if not owner or owner~=G.ThePlayer or not ready() then return end
+    if not v or not v.Network or not v:IsValid() or not v.entity:IsVisible() then
+        if G.ChatHistory then G.ChatHistory:OnSystemMessage("[观战] 未选中生物，请指向生物或使用附近按钮") end
+        return
+    end
+    local ok=G.pcall(SendModRPCToServer,GetModRPC(ns,"request"),"creature",v,viewStamp)
+    if not ok and G.ChatHistory then G.ChatHistory:OnSystemMessage("[观战] 无法发送生物目标") end
+end
+function PSSNearest()
+    if not owner or owner~=G.ThePlayer or not ready() then return end
+    local x,y,z=owner.Transform:GetWorldPosition()
+    local best,distance=nil,401
+    for _,v in G.ipairs(G.TheSim:FindEntities(x,y,z,20,nil,{"INLIMBO","NOCLICK","invisible","player"})) do
+        if PSSSpecies[v.prefab] and v.Network and v:IsValid() and v.entity:IsVisible()
+            and not v.entity:GetParent() and not v:HasTag("dead") then
+            local d=owner:GetDistanceSqToInst(v)
+            if d<distance then best,distance=v,d end
+        end
+    end
+    pick(best)
+end
 if G.KEY_F then
     G.TheInput:AddKeyDownHandler(G.KEY_F,function()
         if not owner or owner~=G.ThePlayer or not ready() or not G.TheInput:IsKeyDown(G.KEY_SHIFT)
             or G.TheInput:GetHUDEntityUnderMouse() then return end
-        local v=G.TheInput:GetWorldEntityUnderMouse()
-        if v and v.Network and v:IsValid() and v.entity:IsVisible() then
-            local ok=G.pcall(SendModRPCToServer,GetModRPC(ns,"request"),"creature",v,viewStamp)
-            if not ok and G.ChatHistory then G.ChatHistory:OnSystemMessage("[观战] 无法发送生物目标") end
-        end
+        pick(G.TheInput:GetWorldEntityUnderMouse())
     end)
 end
 bind(G.KEY_SPACE,2)

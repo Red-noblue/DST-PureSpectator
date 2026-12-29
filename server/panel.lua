@@ -375,6 +375,9 @@ local function drawBar()
         return
     end
     local title=mode=="free" and (target=="" and "自由观战" or "自由 · "..name(target)) or "跟随 · "..name(target)
+    if not creature and allowRoam and allowJump and PSSNearest then
+        button(bar,"附近生物",301,0,104,PSSNearest,38)
+    end
     if creature then
         local names={rabbit="兔子",chester="切斯特",glommer="格罗姆",beefalo="牛",dragonfly="龙蝇"}
         title="跟随 · "..(names[creature] or "生物")
@@ -387,8 +390,8 @@ local function drawBar()
     button(bar,">",172,0,43,function() act(1) end,39)
     button(bar,"–",220,0,40,function() collapsed=true drawBar() end,36)
     if PSSNight then
-        button(bar,PSSNight.active() and "关夜视" or "夜视",-253,0,104,function()
-            PSSNight.toggle()
+        button(bar,PSSNight.label(),-253,0,104,function()
+            PSSNight.cycle()
             drawBar()
         end,38)
     end
