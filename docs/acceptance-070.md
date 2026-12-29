@@ -77,3 +77,17 @@ bb54490 对应的五份脚本，Windows 两个本地专服、一个 Mac 客户�
 - 经 2 号入口进入洞穴。离场时观战会话及标签已清除，解除免伤与饥饿暂停。洞穴第一组状态检查恢复正常，速度规则切为 6。
 - 洞穴再次观战，经 6 号出口返回地表。离场检查再次通过。落点与地表日志的 6 号出口位置吻合，未强制回到最初出生点。地表第 7、16、23 秒复查均可见、可控制、非观战，无无敌和饥饿暂停，速度规则恢复为 15。
 - 客户端记录到两次离场前观战、到达后非观战。该用例没有验证第二名玩家看见的迁移提示、跨片继续跟随或掉线重连。
+
+## 双客户端管理员操作 · 768999
+
+Windows 测试账号仅加入隔离世界的管理员名单，专服实际返回管理员等级 2，macOS 普通玩家为 0。脚本调用 Windows 客户端已渲染的面板按钮和确认弹窗回调。授权、配置和撤权经原有网络请求到专服，普通玩家发起跟随的动作由隔离服脚本调用请求处理函数。没有模拟物理鼠标命中，也未修改原生权限判定。
+
+1. 管理员选择普通玩家并临时授权。专服在本轮观战期间确认会话、观战标签、免伤和饥饿暂停为真，角色控制关闭。
+2. 管理员通过设置页把移动速度从 10 调为 15，确认保存后恢复为开服值 10。两次变更均保留临时授权和当前观战。
+3. 管理员确认撤权。专服不再保留会话或授权，观战标签、免伤和饥饿暂停均清除，角色控制重新启用。管理端收到第 4 版状态。Mac 客户端共采样 55 次，撤权后连续 14 次观战标记均为假，客户端和网络同步的控制器均已启用。
+
+退出后移除临时管理员名单、联测插件与脚本。并发编辑和非管理员写入拒绝另有 Lua 回归，未在本次双机测试中同时操作两个管理员。
+
+### English summary
+
+Two Windows shards and a Mac client completed native migrations in both directions while spectating. The player arrived at each destination in normal play with the local shard settings. In a separate two-client test, a Windows administrator granted temporary access, saved a speed change, restored launch settings and revoked access using the UI callbacks. The Mac client retained control in all 14 samples after revocation. The tests used isolated instrumentation and did not measure physical mouse targeting.
