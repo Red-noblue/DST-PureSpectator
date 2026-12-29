@@ -109,20 +109,53 @@ local function release()
     focus:StopFocusSource(owner,ns)
 end
 
-local function reset()
+-- Client only. Never change the followed player's vision or create a light.
+local source,vision,viewer={},nil,nil
+local function clearNight()
+    local v,p=vision,viewer
+    vision,viewer=nil,nil
+    if p and p.RemoveEventCallback then p:RemoveEventCallback("onremove",clearNight) end
+    if v then
+        local ok,err=G.pcall(v.PopForcedNightVision,v,source)
+        if not ok then G.print("[PureSpectator] night vision cleanup failed",err) end
+    end
+end
+PSSNight={
+    active=function() return vision~=nil end,
+    toggle=function()
+        if vision then clearNight() return end
+        if not owner or owner~=G.ThePlayer then return end
+        local v=owner.components.playervision
+        -- The native last pop clears non-stack overrides, so leave those alone.
+        if not v or not v.PushForcedNightVision or not v.PopForcedNightVision
+            or not v.forcednightvisionstack or #v.forcednightvisionstack>0
+            or v:HasNightVision() or v.overridecctable or v.nonightvisioncc
+            or v.forcednightvisionambienttable then
+            if G.ChatHistory then G.ChatHistory:OnSystemMessage("[观战] 保留当前视野，未额外开启夜视") end
+            return
+        end
+        vision,viewer=v,owner
+        if owner.ListenForEvent then owner:ListenForEvent("onremove",clearNight) end
+        if not G.pcall(v.PushForcedNightVision,v,source,-1000) then clearNight() end
+    end,
+}
+
+local function reset(keepNight)
+    if not keepNight then clearNight() end
     if timer then timer:Cancel() end
     release()
     owner,focus,target,timer = nil,nil,nil,nil
 end
 
-AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump,stamp,slots)
+AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump,stamp,slots,creature)
+    if id=="" or viewer~=G.ThePlayer then clearNight() end
     viewStamp=stamp
     local free = G.string.sub(id,1,1)=="@"
-    if PSSView then PSSView.state(id,roam,jump,stamp,slots) end
+    if PSSView then PSSView.state(id,roam,jump,stamp,slots,creature) end
     if msg~="" and G.ChatHistory then G.ChatHistory:OnSystemMessage("[观战] "..msg) end
     if id~="" and not free and owner and owner==G.ThePlayer and target and target.userid==id and target:IsValid()
         and focus and focus.inst:IsValid() and cameraRoam==roam then return end
-    reset()
+    reset(true)
     if id == "" or not G.ThePlayer then return end
     owner = G.ThePlayer
     cameraRoam = roam
@@ -138,6 +171,7 @@ AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump,stamp,slots)
     end
     timer = owner:DoPeriodicTask(2*G.FRAMES,function()
         if owner ~= G.ThePlayer then reset() return end
+        if vision and vision~=owner.components.playervision then clearNight() end
         local dx,dz = direction()
         if dx and roam~=false then
             if not free then
@@ -184,6 +218,17 @@ local function bind(key,step)
             if step == 2 and not owner then return end
             waitRelease = true
             SendModRPCToServer(GetModRPC(ns,"request"),step)
+        end
+    end)
+end
+if G.KEY_F then
+    G.TheInput:AddKeyDownHandler(G.KEY_F,function()
+        if not owner or owner~=G.ThePlayer or not ready() or not G.TheInput:IsKeyDown(G.KEY_SHIFT)
+            or G.TheInput:GetHUDEntityUnderMouse() then return end
+        local v=G.TheInput:GetWorldEntityUnderMouse()
+        if v and v.Network and v:IsValid() and v.entity:IsVisible() then
+            local ok=G.pcall(SendModRPCToServer,GetModRPC(ns,"request"),"creature",v,viewStamp)
+            if not ok and G.ChatHistory then G.ChatHistory:OnSystemMessage("[观战] 无法发送生物目标") end
         end
     end)
 end

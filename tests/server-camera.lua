@@ -2,7 +2,7 @@ GLOBAL=_G
 local now=0
 function GetTime() return now end
 FRAMES=1/30
-KEY_SPACE=6
+KEY_SPACE,KEY_F=6,13
 CONTROL_ZOOM_IN,CONTROL_ZOOM_OUT=11,12
 CONTROL_MOVE_RIGHT,CONTROL_MOVE_LEFT,CONTROL_MOVE_DOWN,CONTROL_MOVE_UP=7,8,9,10
 local pressed,move=0,nil
@@ -354,3 +354,60 @@ assert(not fp.current_focus and other.current_focus and offsetResets==before)
 rpc("","")
 assert(not other.current_focus and offsetResets==before+1)
 print("PASS focus replacement removes the old source without resetting the new camera")
+
+local v={forcednightvisionstack={}}
+function v:HasNightVision() return self.forcenightvision end
+function v:PushForcedNightVision(src,priority)
+    assert(priority<0)
+    self.forcednightvisionstack[1]=src
+end
+function v:PopForcedNightVision(src)
+    assert(self.forcednightvisionstack[1]==src)
+    table.remove(self.forcednightvisionstack,1)
+end
+ThePlayer.components.playervision=v
+rpc("b","") tick()
+v.forcenightvision=true
+PSSNight.toggle()
+assert(not PSSNight.active() and v.forcenightvision)
+v.forcenightvision=false
+v.overridecctable={}
+PSSNight.toggle()
+assert(not PSSNight.active() and v.overridecctable)
+v.overridecctable=nil
+PSSNight.toggle()
+assert(PSSNight.active())
+rpc("@b","") tick()
+assert(PSSNight.active())
+local otherSource={}
+table.insert(v.forcednightvisionstack,otherSource)
+rpc("","")
+assert(not PSSNight.active() and v.forcednightvisionstack[1]==otherSource)
+v.forcednightvisionstack={}
+rpc("b","") tick()
+PSSNight.toggle()
+ThePlayer.components.playervision=nil
+tick()
+assert(not PSSNight.active() and #v.forcednightvisionstack==0)
+rpc("","")
+print("PASS native night source, existing vision, later stack entries and component replacement")
+
+local entity={Network=true,IsValid=yes,entity={IsVisible=yes}}
+local sends=0
+function TheInput:GetWorldEntityUnderMouse() return entity end
+function TheInput:GetHUDEntityUnderMouse() return self.over end
+function SendModRPCToServer(k,op,obj,stamp)
+    assert(k=="request" and op=="creature" and obj==entity and stamp=="5:1")
+    sends=sends+1
+end
+key[13]()
+rpc("@b","",true,true,"5:1")
+hud.HasInputFocus=yes key[13]() hud.HasInputFocus=no
+TheInput.over=true key[13]() TheInput.over=false
+assert(sends==0)
+key[13]()
+assert(sends==1)
+rpc("","")
+key[13]()
+assert(sends==1)
+print("PASS Shift+F sends the hovered entity only from an active world view")

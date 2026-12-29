@@ -5,8 +5,8 @@ local policy = PSSPolicy
 local rules = policy.rules
 local serial = 0
 local sessions = {}
-local function reply(p, id, msg, stamp, slots)
-    SendModRPCToClient(GetClientModRPC(ns, "state"), p.userid, id or "", msg, rules.roam, rules.jump, stamp or "", slots or "")
+local function reply(p, id, msg, stamp, slots, creature)
+    SendModRPCToClient(GetClientModRPC(ns, "state"), p.userid, id or "", msg, rules.roam, rules.jump, stamp or "", slots or "", creature or "")
 end
 
 -- Separate feedback from camera state: notices must never reset a live view.
@@ -297,7 +297,7 @@ local function sync(p,s,msg)
     s.viewId=s.free and ("@"..id) or id
     local m=s.marks
     local slots=m and ((m[1] and "1" or "0")..(m[2] and "1" or "0")..(m[3] and "1" or "0"))
-    reply(p,s.viewId,msg or "",s.stamp,slots)
+    reply(p,s.viewId,msg or "",s.stamp,slots,s.creature and s.creature.prefab)
 end
 
 -- Never save a camera coordinate. Recheck terrain on each snapshot and exit.
@@ -396,6 +396,34 @@ local function returnReason(p,s)
     end
 end
 
+-- Keep the original player for resume. A creature never becomes a user.
+local species={rabbit=true,chester=true,glommer=true,beefalo=true,dragonfly=true}
+local function creaturePoint(p,v)
+    if G.type(v)~="table" or not v.GUID or G.Ents[v.GUID]~=v or not species[v.prefab]
+        or not v:IsValid() or not v.Network or v:IsAsleep() or not v.entity:IsVisible()
+        or v.entity:GetParent() or v:HasTag("INLIMBO") or v:HasTag("NOCLICK")
+        or v:HasTag("player") or v:HasTag("invisible") or not v.components.health
+        or v.components.health:IsDead() then return end
+    local x,_,z=v.Transform:GetWorldPosition()
+    if safePoint(x,z) and not conflict(nearby(x,z),x,z,p) then return x,z end
+end
+
+local function trackCreature(p,s,dx,dz)
+    local x,z=creaturePoint(p,s.creature)
+    if not x then return false end
+    local ox,oz=s.ox+dx,s.oz+dz
+    if ox*ox+oz*oz>12*12 then return true end
+    local tx,tz=x+ox,z+oz
+    if (ox~=0 or oz~=0) and (not safePoint(tx,tz) or conflict(nearby(tx,tz),tx,tz,p)) then
+        if dx~=0 or dz~=0 then return true end
+        tx,tz,ox,oz=x,z,0,0
+    end
+    s.ox,s.oz=ox,oz
+    local px,_,pz=p.Transform:GetWorldPosition()
+    if tx~=px or tz~=pz then p.Physics:Teleport(tx,0,tz) end
+    return true
+end
+
 -- A direction is the only movement input. Distance is budgeted on the
 -- server clock, so a burst of packets cannot accelerate the observer.
 AddModRPCHandler(ns,"move",function(p,dx,dz)
@@ -415,6 +443,12 @@ AddModRPCHandler(ns,"move",function(p,dx,dz)
     end
     local x,_,z = p.Transform:GetWorldPosition()
     local distance = rules.speed * dt / length
+    if s.creature then
+        if p.components.health:IsInvincible() and policy.can(p) and rules.jump then
+            trackCreature(p,s,dx*distance,dz*distance)
+        end
+        return
+    end
     x,z = x+dx*distance,z+dz*distance
     local map = G.TheWorld.Map
     if p.components.health:IsInvincible() and allowed(x,z)
@@ -470,7 +504,7 @@ local function follow(p)
     -- another player. Keep validating arena boundaries and exit permissions.
     local locked=warned(p)
     if locked and not s.locked then
-        s.free=true
+        s.free,s.creature=true,nil
         sync(p,s,"蚁狮塌陷锁定，暂停移动。预警结束后可重新跟随")
     elseif s.locked and not locked then
         notice(p,"塌陷锁定已解除，可移动或重新跟随")
@@ -481,6 +515,10 @@ local function follow(p)
         if conflict(nearby(px,pz),px,pz,p) then stop(p,"首领靠近，已返回原位") return end
         if not allowed(px,pz) then stop(p,"已离开可观战区域") return end
         if G.TheWorld.Map:GetPlatformAtPoint(px,pz) then stop(p,"已离开自由观战区域") return end
+        if s.creature and (not rules.jump or not rules.roam or not trackCreature(p,s,0,0)) then
+            s.creature=nil
+            sync(p,s,"生物跟随已停止，继续自由观战")
+        end
         if s.free then return end
     end
     -- Drowning, wormholes and teleport staffs temporarily hide players.
@@ -574,6 +612,7 @@ local function bookmark(p,s,op,id,stamp)
         s.marks[id]=nil
         return sync(p,s,"机位 "..id.." 已失效，请重新收藏")
     end
+    s.creature=nil
     p.Physics:Teleport(m.x,0,m.z)
     sync(p,s,"已返回机位 "..id)
 end
@@ -591,6 +630,24 @@ local function request(p,step,id,stamp)
     local danger=s and returnReason(p,s)
     if danger then return stop(p,danger) end
     if s and warned(p) then return notice(p,"蚁狮塌陷锁定，暂不能移动") end
+    if step=="creature" then
+        if not s or not stamp or stamp~=s.stamp or not rules.jump or not rules.roam
+            or not p.components.health:IsInvincible() or not policy.can(p) then return end
+        local now=G.GetTime()
+        if p._pss_next and now<p._pss_next then return end
+        p._pss_next=now+.25
+        if id=="" and s.creature then
+            s.creature=nil
+            return sync(p,s,"已解除生物跟随")
+        end
+        local x,z=creaturePoint(p,id)
+        local px,_,pz=p.Transform:GetWorldPosition()
+        if not x or (x-px)^2+(z-pz)^2>400 then return notice(p,"请指向附近可跟随的生物") end
+        s.creature,s.free,s.ox,s.oz=id,true,0,0
+        follow(p)
+        if sessions[p]==s and s.creature then sync(p,s,"生物跟随中，WASD 调整位置") end
+        return
+    end
     if step=="mark" or step=="recall" then return bookmark(p,s,step,id,stamp) end
     if step==2 then
         if not s or not s.free then return end
@@ -626,7 +683,7 @@ local function request(p,step,id,stamp)
     end
     local t
     if step=="free" then
-        if s then s.free=true else enter(p,nil) end
+        if s then s.free,s.creature=true,nil else enter(p,nil) end
         return sync(p,sessions[p],"自由观战")
     elseif step=="watch" or step=="jump" then
         t=find(id)
@@ -639,7 +696,7 @@ local function request(p,step,id,stamp)
     if rules.notify and (not s or s.target~=t or s.free) then
         notice(t,(p.name or p.userid).." 正在观战你")
     end
-    if s then s.target,s.free,s.transitUntil=t,false,nil else enter(p,t) end
+    if s then s.target,s.free,s.transitUntil,s.creature=t,false,nil,nil else enter(p,t) end
     follow(p)
     s=sessions[p]
     if s then

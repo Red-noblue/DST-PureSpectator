@@ -1,6 +1,6 @@
 local G, ns = GLOBAL, "PureSpectatorServer"
 local panel, bar, collapsed, active, mode, target, allowRoam, allowJump
-local open,viewStamp,slots,showMarks
+local open,viewStamp,slots,showMarks,creature
 AddUserCommand("obpanel",{
     prettyname="观战面板",desc="打开当前分片观战面板",permission=G.COMMAND_PERMISSION.USER,
     slash=true,servermenu=false,usermenu=false,params={},
@@ -375,12 +375,23 @@ local function drawBar()
         return
     end
     local title=mode=="free" and (target=="" and "自由观战" or "自由 · "..name(target)) or "跟随 · "..name(target)
+    if creature then
+        local names={rabbit="兔子",chester="切斯特",glommer="格罗姆",beefalo="牛",dragonfly="龙蝇"}
+        title="跟随 · "..(names[creature] or "生物")
+        button(bar,"解除",301,0,104,function() send("request","creature","",viewStamp) end,38)
+    end
     button(bar,"<",-172,0,43,function() act(-1) end,39)
     local center=button(bar,"",0,0,286,open,40)
     center.text:SetTruncatedString(title,253,22,true)
     center:SetHoverText("打开观战面板")
     button(bar,">",172,0,43,function() act(1) end,39)
     button(bar,"–",220,0,40,function() collapsed=true drawBar() end,36)
+    if PSSNight then
+        button(bar,PSSNight.active() and "关夜视" or "夜视",-253,0,104,function()
+            PSSNight.toggle()
+            drawBar()
+        end,38)
+    end
     local actions={}
     if mode=="free" and target~="" then
         actions[#actions+1]={"恢复跟随",function() act(2) end}
@@ -446,7 +457,8 @@ local function attach()
     end
     drawBar()
 end
-PSSView={state=function(id,roam,jump,stamp,marks)
+PSSView={state=function(id,roam,jump,stamp,marks,kind)
+    creature=kind and kind~="" and kind or nil
     viewStamp,slots=stamp,marks or ""
     if id=="" or not jump or not roam then showMarks=false end
     active=id~="" and G.ThePlayer or nil

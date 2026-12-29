@@ -22,6 +22,8 @@ Hosting and dedicated servers share seven settings. A native admin can restore t
 
 In free mode, use the floating bar to save, recall or overwrite up to three positions. Both roaming and jumping must be enabled. Exiting clears all slots.
 
+Use Shift+F over a nearby supported creature to follow it. WASD offsets the view without steering the creature. Shift+Space resumes the original player if available. The floating bar also offers optional native night vision. These experimental features still need multiplayer validation.
+
 ```lua
 configuration_options = {
     admins = "grant", roam = true, ocean = true, jump = true,

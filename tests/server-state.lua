@@ -40,7 +40,7 @@ local function player(id,x)
     return p
 end
 if ...=="benchmark" then
-    return player,request,panel,function(dt) now=now+dt end
+    return player,request,panel,function(dt) now=now+dt end,move
 end
 local a,b,c=player("a",0),player("b",500),player("c",100)
 AllPlayers={c,a,b}

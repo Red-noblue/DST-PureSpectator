@@ -176,3 +176,15 @@ PSSView.state("@one",true,false,"3:3","010")
 assert(not find(root,"机位") and not find(root,"返回 2"))
 PSSView.state("")
 print("PASS floating slot selection, recall, confirmation and disabling jump")
+
+local night=false
+PSSNight={toggle=function() night=not night end,active=function() return night end}
+PSSView.state("@one",true,true,"4:1","","rabbit")
+find(root,"夜视").click()
+assert(night)
+find(root,"关夜视").click()
+assert(not night)
+find(root,"解除").click()
+assert(sent[2]=="creature" and sent[3]=="" and sent[4]=="4:1")
+PSSView.state("")
+print("PASS night vision and release from creature bar")
