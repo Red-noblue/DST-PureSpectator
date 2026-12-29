@@ -198,11 +198,21 @@ local function stopAutomation(p)
 end
 
 local canPick,canResume
+local function updateBar(...)
+    if not PSSView then return end
+    local ok,err=G.pcall(PSSView.state,...)
+    if not ok then G.print("[PureSpectator] HUD update failed",err) end
+end
+
 local function reset(keepNight)
     if not keepNight then automatic=false clearNight() end
     if timer then timer:Cancel() end
     release()
     owner,focus,target,timer = nil,nil,nil,nil
+    if not keepNight then
+        stoppedAction,stoppedSelection,stoppedRoute=nil,nil,nil
+        updateBar("")
+    end
 end
 
 AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump,stamp,slots,creature)
@@ -215,7 +225,7 @@ AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump,stamp,slots,creature
     canResume=G.string.sub(id,1,1)=="@" and #id>1
     viewStamp=stamp
     local free = G.string.sub(id,1,1)=="@"
-    if PSSView then PSSView.state(id,roam,jump,stamp,slots,creature) end
+    updateBar(id,roam,jump,stamp,slots,creature)
     if msg~="" and G.ChatHistory then G.ChatHistory:OnSystemMessage("[观战] "..msg) end
     if id~="" and not free and owner and owner==G.ThePlayer and target and target.userid==id and target:IsValid()
         and focus and focus.inst:IsValid() and cameraRoam==roam then return end
@@ -234,7 +244,9 @@ AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump,stamp,slots,creature
             SendModRPCToServer(GetModRPC(ns,"request"),"missing",id,viewStamp)
         end
     end
-    timer = owner:DoPeriodicTask(2*G.FRAMES,function()
+    local task
+    task = owner:DoPeriodicTask(2*G.FRAMES,function()
+        if not task or timer~=task then return end
         if owner ~= G.ThePlayer then reset() return end
         if vision and vision~=owner.components.playervision then clearNight() end
         stopAutomation(owner)
@@ -276,6 +288,7 @@ AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump,stamp,slots,creature
         end
         missing()
     end,0)
+    timer=task
 end)
 
 if G.TheNet:IsDedicated() then return end

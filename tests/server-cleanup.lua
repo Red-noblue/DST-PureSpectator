@@ -102,3 +102,26 @@ assert(replacement.update)
 request(replacement,"exit")
 assert(replacement.x==77)
 print("PASS migration restores before serialization and delayed callbacks ignore the replacement")
+
+-- A synchronous event raised by a component hook can end entry before
+-- the remaining protection and visibility changes have been applied.
+for _,hook in ipairs({"ClearBufferedAction","Hide","Pause","SetInvincible"}) do
+    local v=player("entering",50)
+    AllPlayers={v}
+    local parts=v.components
+    local function cancel() v.events.death(v) end
+    if hook=="Pause" then
+        parts.hunger={IsPaused=function() return false end,Pause=cancel,Resume=function() end}
+    elseif hook=="SetInvincible" then
+        parts.health.SetInvincible=function(self,value)
+            self.invincible=value
+            if value then cancel() end
+        end
+    else v[hook]=cancel end
+    local active=true
+    v.Physics.SetActive=function(_,on) active=on end
+    advance(1)
+    request(v,"free")
+    assert(active and not v.update and not v.pss_watching and not parts.health.invincible,hook)
+end
+print("PASS synchronous interruption during observation entry leaves no protection or timer")

@@ -524,3 +524,66 @@ aq.inst={} aq.selection_thread={}
 tick() assert(#events37==9)
 rpc("","") assert(not tick and not aq.removed and #events37==9)
 print("PASS local action/selection and path cancellation, incompatible component, foreign owner and exit")
+
+local visible
+PSSView={state=function(id) visible=id~="" end}
+local lost=ThePlayer
+rpc("@","",true,true,"11:1")
+assert(visible and tick)
+ThePlayer=nil
+tick()
+assert(not tick and not visible)
+ThePlayer=lost
+rpc("absent","",true,true,"11:2")
+tick()
+now=now+9
+tick()
+assert(not tick and not visible)
+rpc("@","",true,true,"11:3")
+PSSView.state=function() error("removed HUD") end
+rpc("","")
+assert(not tick and not fp.current_focus)
+print("PASS owner loss and missing target clear HUD; broken HUD cannot block camera exit")
+
+PSSView=nil
+rpc("retired","",true,true,"15:1")
+local retired=tick
+retired()
+rpc("@","",true,true,"15:2")
+local current=tick
+now=now+9
+retired()
+assert(tick==current and current,"expired callback cancelled replacement camera")
+rpc("","")
+print("PASS retired missing-target timer cannot interrupt replacement view")
+
+-- Replay late callbacks across switches while both automation mods have work.
+local resumed,stops=0,0
+aq.inst=lost
+route.ForceStop=function(self)
+    stops=stops+1
+    self.dest=nil
+    self.in_updating=false
+end
+aq.ClearActionThread=function(self)
+    resumed=resumed+1
+    self.action_thread=nil
+end
+for i=1,1000 do
+    aq.action_thread={}
+    aq.selection_thread={}
+    route.dest={} route.in_updating=true
+    rpc("retired","",true,true,i..":1")
+    local old=tick
+    old()
+    rpc("@","",true,true,i..":2")
+    local nextTask=tick
+    now=now+9
+    old()
+    assert(tick==nextTask and nextTask)
+    tick()
+    rpc("","")
+    old() nextTask()
+    assert(not tick and not fp.current_focus and resumed==i and stops==i)
+end
+print("PASS 1000 automation, delayed timeout, replacement and exit cycles")

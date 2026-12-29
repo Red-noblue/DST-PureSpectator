@@ -287,12 +287,12 @@ local function isolate(p,s)
     local map = p.player_classified and p.player_classified.MapExplorer
     s.map=map
     if map then
-        map:EnableUpdate(false)
         s.undo[#s.undo+1] = function()
             if alive(p) and p.player_classified and p.player_classified.MapExplorer==map then
                 map:EnableUpdate(true)
             end
         end
+        map:EnableUpdate(false)
     end
 end
 
@@ -584,32 +584,47 @@ local function enter(p,t)
     local s = {x=x,y=y,z=z,target=t,free=t==nil,serial=serial,started=G.GetTime(),tags={},undo={},scan=G.GetTime()+.5,
         controller=c.playercontroller,health=c.health,hunger=c.hunger}
     sessions[p] = s
+    -- Hooks may synchronously dispatch death, despawn or a warning.
+    -- Never continue mutating a player after stop() has already restored it.
     c.playercontroller:Enable(false)
+    if sessions[p]~=s then return end
     p:ClearBufferedAction()
+    if sessions[p]~=s then return end
     c.locomotor:Stop()
+    if sessions[p]~=s then return end
     p.Physics:Stop()
+    if sessions[p]~=s then return end
     for _,tag in G.ipairs({"pss_watching","ignorewalkableplatforms","ignorewalkableplatformdrowning","notarget","noattack","invisible","NOCLICK"}) do
         if not p:HasTag(tag) then
             s.tags[#s.tags+1] = tag
             p:AddTag(tag)
+            if sessions[p]~=s then return end
         end
     end
     if c.hunger and not c.hunger:IsPaused() then
         s.paused=true
         c.hunger:Pause()
+        if sessions[p]~=s then return end
     end
     if not c.health.invincible then
         s.protected=true
         c.health:SetInvincible(true)
+        if sessions[p]~=s then return end
     end
     s.hidden=true
     p:Hide()
+    if sessions[p]~=s then return end
     s.disabled=true
     p.Physics:SetActive(false)
+    if sessions[p]~=s then return end
     isolate(p,s)
-    s.task = p:DoPeriodicTask(.1,function(inst)
+    if sessions[p]~=s then return end
+    local task = p:DoPeriodicTask(.1,function(inst)
         if sessions[inst]==s then tick(inst) end
     end)
+    if sessions[p]~=s then task:Cancel() return end
+    s.task=task
+    return s
 end
 
 local function find(id)
@@ -718,8 +733,9 @@ local function request(p,step,id,stamp)
     end
     local t
     if step=="free" then
-        if s then s.free,s.creature=true,nil else enter(p,nil) end
-        return sync(p,sessions[p],"自由观战")
+        if s then s.free,s.creature=true,nil else s=enter(p,nil) end
+        if s then sync(p,s,"自由观战") end
+        return
     elseif step=="watch" or step=="jump" then
         t=find(id)
         if alive(t) and inCharlieArena(t) then return notice(p,"目标位于暗影女王战场，暂不能观战") end
@@ -731,7 +747,7 @@ local function request(p,step,id,stamp)
     if rules.notify and (not s or s.target~=t or s.free) then
         notice(t,(p.name or p.userid).." 正在观战你")
     end
-    if s then s.target,s.free,s.transitUntil,s.creature=t,false,nil,nil else enter(p,t) end
+    if s then s.target,s.free,s.transitUntil,s.creature=t,false,nil,nil elseif not enter(p,t) then return end
     follow(p)
     s=sessions[p]
     if s then

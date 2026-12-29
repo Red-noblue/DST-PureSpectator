@@ -6,6 +6,10 @@
 - Recheck event zones, boss ranges and landing terrain. 检查事件场地、首领范围及归位地形。
 - Reject stale timeout messages and isolate recovery failures. 忽略过期同步超时，分步恢复角色状态。
 - Recheck permissions on each panel read while skipping unchanged replies. 每次轮询复核权限，确认内容未变时省略重复回复。
+- Keep Shift shortcuts opt-in and use the native scoreboard and HUD. 默认沿用原生玩家列表和悬浮栏，可手动开启 Shift 组合键。
+- Follow supported creatures and boats, save three temporary views and toggle night vision. 支持跟随指定生物和普通木船、三处临时机位及观战夜视。
+- Interrupt active ActionQueue RB3 and Auto Walking tasks on confirmed entry. 确认观战后停止本人的排队与寻路任务，退出后不自动续跑。
+- Stop entry when a synchronous event ends the session. Ignore retired camera callbacks. 进入过程中被事件打断时停止后续修改，旧镜头回调不再影响新会话。
 - [Development test guide · 联测指南](docs/acceptance-070.md)
 
 ## 0.6.0 — Public beta · 公开测试版
