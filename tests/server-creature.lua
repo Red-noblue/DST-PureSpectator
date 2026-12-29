@@ -51,3 +51,67 @@ assert(kind=="")
 act("exit")
 assert(p.x==0 and not p.update)
 print("PASS nearby creature identity, long follow, offset, stale release, lost entity, resume and restore")
+
+local boat=player(nil,120)
+boat.prefab,boat.GUID,boat.Network="boat",201,true
+boat.IsAsleep=v.IsAsleep
+function boat.components.health:IsDead() return boat.dead end
+boat.components.walkableplatform={platform_radius=4}
+boat.components.hullhealth={}
+Ents[201]=boat
+local map=TheWorld.Map
+function map:IsOceanAtPoint(x,_,z,allow_boats)
+    return x>90 and (allow_boats or not self:GetPlatformAtPoint(x,z))
+end
+function map:GetPlatformAtPoint(x,z)
+    if (x-boat.x)^2+z^2<=16 then return boat end
+end
+act("watch","b")
+-- Check distance to the hull centre, not the offset on the far side.
+act("creature",boat)
+assert(kind=="boat" and p.x==126)
+for i=1,100 do boat.x=boat.x+1 p:update() assert(p.x==boat.x+6) end
+boat.dead=true
+p:update()
+assert(kind=="" and p.update and p.x==226)
+act(2)
+assert(p.x==100)
+boat.dead=nil
+boat.x=85
+act("creature",boat)
+assert(kind=="")
+boat.x=115
+boat.components.hullhealth=nil
+act("creature",boat)
+assert(kind=="")
+boat.components.hullhealth={}
+act("creature",boat)
+assert(kind=="boat")
+PSSPolicy.rules.ocean=false
+p:update()
+assert(not p.update and p.x==0)
+print("PASS direct boat tracking, passenger exclusion, dead hull, return and ocean restriction")
+
+PSSPolicy.rules.ocean=true
+act("watch","b")
+boat.asleep=true
+act("creature",boat)
+assert(kind=="")
+boat.asleep=nil
+local platform=map.GetPlatformAtPoint
+map.GetPlatformAtPoint=function(_,x) if x==boat.x then return {} end end
+act("creature",boat)
+assert(kind=="")
+map.GetPlatformAtPoint=platform
+boat.x=121
+act("creature",boat)
+assert(kind=="")
+boat.x=115
+act("creature",boat)
+assert(kind=="boat")
+Ents[201]=nil
+p:update()
+assert(kind=="" and p.update)
+act("exit")
+assert(p.x==0)
+print("PASS sleeping boat, mismatched platform, selection radius and removal")

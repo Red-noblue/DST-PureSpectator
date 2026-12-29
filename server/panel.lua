@@ -376,10 +376,10 @@ local function drawBar()
     end
     local title=mode=="free" and (target=="" and "自由观战" or "自由 · "..name(target)) or "跟随 · "..name(target)
     if not creature and allowRoam and allowJump and PSSNearest then
-        button(bar,"附近生物",301,0,104,PSSNearest,38)
+        button(bar,"附近目标",301,0,104,PSSNearest,38)
     end
     if creature then
-        local names={rabbit="兔子",chester="切斯特",glommer="格罗姆",beefalo="牛",dragonfly="龙蝇"}
+        local names={boat="木船",rabbit="兔子",chester="切斯特",glommer="格罗姆",beefalo="牛",dragonfly="龙蝇"}
         title="跟随 · "..(names[creature] or "生物")
         button(bar,"解除",301,0,104,function() send("request","creature","",viewStamp) end,38)
     end

@@ -397,7 +397,7 @@ local function returnReason(p,s)
 end
 
 -- Keep the original player for resume. A creature never becomes a user.
-local species={rabbit=true,chester=true,glommer=true,beefalo=true,dragonfly=true}
+local species={boat=true,rabbit=true,chester=true,glommer=true,beefalo=true,dragonfly=true}
 PSSSpecies=species
 local function creaturePoint(p,v)
     if G.type(v)~="table" or not v.GUID or G.Ents[v.GUID]~=v or not species[v.prefab]
@@ -406,7 +406,17 @@ local function creaturePoint(p,v)
         or v:HasTag("player") or v:HasTag("invisible") or not v.components.health
         or v.components.health:IsDead() then return end
     local x,_,z=v.Transform:GetWorldPosition()
-    if safePoint(x,z) and not conflict(nearby(x,z),x,z,p) then return x,z end
+    if v.prefab=="boat" then
+        local map=G.TheWorld.Map
+        -- Only the hull check includes water covered by platforms.
+        if not rules.ocean or not v.components.walkableplatform or not v.components.hullhealth
+            or not map:IsOceanAtPoint(x,0,z,true) or map:GetPlatformAtPoint(x,z)~=v
+            or conflict(nearby(x,z),x,z,p) then return end
+        local bx,bz=position(v)
+        if bx and not conflict(nearby(bx,bz),bx,bz,p) then return bx,bz,x,z end
+        return
+    end
+    if safePoint(x,z) and not conflict(nearby(x,z),x,z,p) then return x,z,x,z end
 end
 
 local function trackCreature(p,s,dx,dz)
@@ -521,7 +531,7 @@ local function follow(p)
         if G.TheWorld.Map:GetPlatformAtPoint(px,pz) then stop(p,"已离开自由观战区域") return end
         if s.creature and (not rules.jump or not rules.roam or not trackCreature(p,s,0,0)) then
             s.creature=nil
-            sync(p,s,"生物跟随已停止，继续自由观战")
+            sync(p,s,"目标跟随已停止，继续自由观战")
         end
         if s.free then return end
     end
@@ -642,14 +652,14 @@ local function request(p,step,id,stamp)
         p._pss_next=now+.25
         if id=="" and s.creature then
             s.creature=nil
-            return sync(p,s,"已解除生物跟随")
+            return sync(p,s,"已解除目标跟随")
         end
-        local x,z=creaturePoint(p,id)
+        local _,_,x,z=creaturePoint(p,id)
         local px,_,pz=p.Transform:GetWorldPosition()
-        if not x or (x-px)^2+(z-pz)^2>400 then return notice(p,"请指向附近可跟随的生物") end
+        if not x or (x-px)^2+(z-pz)^2>400 then return notice(p,"请指向附近可跟随的生物或木船") end
         s.creature,s.free,s.ox,s.oz=id,true,0,0
         follow(p)
-        if sessions[p]==s and s.creature then sync(p,s,"生物跟随中，WASD 调整位置") end
+        if sessions[p]==s and s.creature then sync(p,s,"目标跟随中，WASD 调整位置") end
         return
     end
     if step=="mark" or step=="recall" then return bookmark(p,s,step,id,stamp) end

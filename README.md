@@ -22,7 +22,7 @@ Hosting and dedicated servers share seven settings. A native admin can restore t
 
 In free mode, use the floating bar to save, recall or overwrite up to three positions. Both roaming and jumping must be enabled. Exiting clears all slots.
 
-Use Shift+F over a nearby supported creature to follow it. WASD offsets the view without steering the creature. Shift+Space resumes the original player if available. Use the nearby creature button to select the closest supported on-screen candidate within 20 units. The night button cycles through off, automatic, and always on. Automatic mode samples light twice per second. These experimental features still need multiplayer validation.
+Use Shift+F over a nearby supported creature or standard wooden boat to follow it. WASD offsets the view without steering the creature. Shift+Space resumes the original player if available. Boat tracking requires ocean travel and keeps the observer off the deck. Use the nearby target button to select the closest supported on-screen candidate within 20 units. The night button cycles through off, automatic, and always on. Automatic mode samples light twice per second. These experimental features still need multiplayer validation.
 
 ```lua
 configuration_options = {

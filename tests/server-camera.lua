@@ -392,7 +392,8 @@ assert(not PSSNight.active() and #v.forcednightvisionstack==0)
 rpc("","")
 print("PASS native night source, existing vision, later stack entries and component replacement")
 
-local entity={Network=true,IsValid=yes,entity={IsVisible=yes}}
+PSSSpecies={boat=true,rabbit=true}
+local entity={prefab="rock",Network=true,IsValid=yes,entity={IsVisible=yes}}
 local sends=0
 function TheInput:GetWorldEntityUnderMouse() return entity end
 function TheInput:GetHUDEntityUnderMouse() return self.over end
@@ -404,7 +405,9 @@ key[13]()
 rpc("@b","",true,true,"5:1")
 hud.HasInputFocus=yes key[13]() hud.HasInputFocus=no
 TheInput.over=true key[13]() TheInput.over=false
+key[13]()
 assert(sends==0)
+entity.prefab="boat"
 key[13]()
 assert(sends==1)
 rpc("","")
@@ -423,17 +426,19 @@ light=.15 now=now+1 tick() assert(PSSNight.active())
 light=.5 now=now+1 tick() assert(not PSSNight.active())
 PSSNight.cycle() assert(PSSNight.active())
 PSSNight.cycle() assert(not PSSNight.active())
-PSSSpecies={rabbit=true}
 entity.prefab="rabbit"
 entity.entity.GetParent=no
 entity.HasTag=no
 ThePlayer.Transform={GetWorldPosition=function() return 0,0,0 end}
-ThePlayer.GetDistanceSqToInst=function() return 1 end
+local dist=400.1
+ThePlayer.GetDistanceSqToInst=function() return dist end
 entity.Transform=ThePlayer.Transform
 local screenX=100
 TheSim={FindEntities=function() return {{prefab="rock"},entity} end,
     GetScreenSize=function() return 800,600 end,
     GetScreenPos=function() return screenX,200 end}
+PSSNearest() assert(sends==1)
+dist=400
 PSSNearest() assert(sends==2)
 for _,x in ipairs({-1,800,0/0}) do
     screenX=x

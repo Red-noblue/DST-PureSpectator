@@ -246,12 +246,12 @@ local function bind(key,step)
 end
 local function pick(v)
     if not owner or owner~=G.ThePlayer or not ready() then return end
-    if not v or not v.Network or not v:IsValid() or not v.entity:IsVisible() then
-        if G.ChatHistory then G.ChatHistory:OnSystemMessage("[观战] 未选中生物，请指向生物或使用附近按钮") end
+    if not v or not PSSSpecies[v.prefab] or not v.Network or not v:IsValid() or not v.entity:IsVisible() then
+        if G.ChatHistory then G.ChatHistory:OnSystemMessage("[观战] 请指向生物或木船，也可点击附近目标") end
         return
     end
     local ok=G.pcall(SendModRPCToServer,GetModRPC(ns,"request"),"creature",v,viewStamp)
-    if not ok and G.ChatHistory then G.ChatHistory:OnSystemMessage("[观战] 无法发送生物目标") end
+    if not ok and G.ChatHistory then G.ChatHistory:OnSystemMessage("[观战] 无法发送跟随目标") end
 end
 function PSSNearest()
     if not owner or owner~=G.ThePlayer or not ready() then return end
@@ -262,7 +262,7 @@ function PSSNearest()
         if PSSSpecies[v.prefab] and v.Network and v:IsValid() and v.entity:IsVisible()
             and not v.entity:GetParent() and not v:HasTag("dead") then
             local d=owner:GetDistanceSqToInst(v)
-            if d<distance then
+            if d<=400 and d<distance then
                 local sx,sy=G.TheSim:GetScreenPos(v.Transform:GetWorldPosition())
                 if sx and sy and sx>=0 and sx<w and sy>=0 and sy<h then best,distance=v,d end
             end

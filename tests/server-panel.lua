@@ -188,3 +188,17 @@ find(root,"解除").click()
 assert(sent[2]=="creature" and sent[3]=="" and sent[4]=="4:1")
 PSSView.state("")
 print("PASS night vision and release from creature bar")
+
+local selects=0
+PSSNearest=function() selects=selects+1 end
+PSSView.state("@one",true,true,"5:1","","")
+find(root,"附近目标").click()
+assert(selects==1)
+PSSView.state("@one",true,true,"5:2","","boat")
+assert(find(root,"跟随 · 木船") and not find(root,"附近目标"))
+find(root,"解除").click()
+assert(sent[2]=="creature" and sent[3]=="" and sent[4]=="5:2")
+PSSView.state("@one",true,false,"5:3","","")
+assert(not find(root,"附近目标"))
+PSSView.state("")
+print("PASS nearby control, wooden boat label, release and disabled jumps")
