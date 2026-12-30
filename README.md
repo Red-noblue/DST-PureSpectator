@@ -8,7 +8,7 @@ Watch a teammate sail, explore or fight a boss in **Don't Starve Together** whil
 
 **Platform support** · Development and testing prioritize Windows clients. For macOS, use the Steam Workshop release. We do not maintain a separate installation workflow for local Mac development builds.
 
-**[0.7.0-rc1 Beta](https://github.com/Red-noblue/DST-PureSpectator/releases/tag/v0.7.0-rc1)** · Back up the world before upgrading. Update and restart all shards together.
+**[0.8.0-beta.1 Beta](https://github.com/Red-noblue/DST-PureSpectator/releases/tag/v0.8.0-beta.1)** · Back up the world before upgrading. Update and restart all shards together.
 
 Open the panel with Tab or `/obpanel`. Pick a same-shard target or roam solo. Jumping in free mode keeps you in free mode. Resume follow to stay with a target. The compact HUD supports switching, collapsing and exiting.
 
@@ -16,17 +16,19 @@ Spectator managers can stop ordinary sessions and manage access. Only native adm
 
 The host enables one server mod with built-in camera controls. No separate client mod or Global Positions dependency.
 
-### 0.7.0-rc1 · Release candidate
+### 0.8.0 · Cinematic spectating
 
-[Installation, controls and rollback](docs/rc1-070.md) · The Workshop and the GitHub mod ZIP contain the same five Lua files.
+Cinema hides inventory, personal status and crafting. Move the pointer to the top edge to reveal the toolbar. Drag the standard toolbar between the top and bottom docks. Hosts can opt into sharing health or all three vitals. Target stats are off by default. Health at or below 30% gets a silent warning.
+
+[Details in Chinese](docs/immersive-080.md) · [Hosting](docs/hosting.md) · [Previous version and rollback](docs/rc1-070.md)
 
 Use the same five files from `server/` on each test node. Back up the world before switching builds. A mod that replaces a map publisher can end a session. If the original landing point becomes unsafe, the server looks for nearby land. [Test notes and limitations](docs/acceptance-070.md)
 
-Hosting and dedicated servers share seven settings. A native admin can restore the current shard’s launch settings without removing grants or managers. The default view uses the game’s own lighting.
+Hosting and dedicated servers share eight settings. A native admin can restore the current shard’s launch settings without removing grants or managers. The default view uses the game’s own lighting.
 
 In free mode, use the floating bar to save, recall or overwrite up to three positions. Both roaming and jumping must be enabled. Exiting clears all slots.
 
-Open the native scoreboard (default Tab) or use `/obpanel`. Movement, rotation and zoom follow your game controls. The Shift shortcuts listed below start **off** in 0.7.0. Enable them for this world session from the personal panel if needed. Leave them off when another mod uses Shift or arrow keys.
+Open the native scoreboard (default Tab) or use `/obpanel`. Movement, rotation and zoom follow your game controls. The Shift shortcuts listed below start **off** by default. Enable them for this world session from the personal panel if needed. Leave them off when another mod uses Shift or arrow keys.
 
 Use the target picker on the floating bar to follow a creature or wooden boat. Each page shows up to three candidates with screen side and approximate distance. Reopen to refresh. Moving changes your view without steering the creature. Use Resume Follow to return to the original player if available. Optional Shift+F selects under the pointer. Boat tracking requires ocean travel and keeps the observer off the deck. Use the nearby target button to select the closest supported on-screen candidate within 20 units. The night button cycles through off, automatic, and always on. Automatic mode samples light twice per second. These experimental features still need multiplayer validation.
 
