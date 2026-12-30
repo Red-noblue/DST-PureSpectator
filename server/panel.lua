@@ -35,6 +35,7 @@ end
 local function button(root,str,x,y,width,fn,height,icon)
     return add(root,T.StandardButton(fn,str,{width,height or 48},icon),x,y)
 end
+local layout,peek,setLayout="standard",false,nil
 local function client(id)
     return id and id~="" and G.TheNet:GetClientTableForUser(id) or nil
 end
@@ -178,10 +179,17 @@ function Panel:Personal()
             button(b,"跟随",x,-106,168,function() self:Act("watch",id) end)
         end
     end
-    if d.can and d.rules.roam and not (d.active and mode=="free") then
-        button(b,"自由观战",d.active and -125 or 0,-188,210,function() self:Act("free") end)
+    local restore=d.active and active and layout~="standard"
+    if restore then
+        button(b,"恢复标准界面",0,-188,210,function()
+            setLayout("standard")
+            self:Draw()
+        end)
     end
-    if d.active then button(b,"退出观战",125,-188,210,function() self:Act("exit") end) end
+    if d.can and d.rules.roam and not (d.active and mode=="free") then
+        button(b,"自由观战",restore and -230 or d.active and -125 or 0,-188,210,function() self:Act("free") end)
+    end
+    if d.active then button(b,"退出观战",restore and 230 or 125,-188,210,function() self:Act("exit") end) end
 end
 function Panel:Sessions()
     self.clockBase=self.receivedAt
@@ -380,11 +388,61 @@ end)
 
 local names={boat="木船",rabbit="兔子",chester="切斯特",glommer="格罗姆",beefalo="牛",dragonfly="龙蝇"}
 local choices,page
+-- Local to this spectator session. Leave chat, names and the HUD root alone.
+local nextLayout={standard="compact",compact="cinema",cinema="standard"}
+local layoutButton={standard="精简界面",compact="电影模式",cinema="标准界面"}
+local nativeSlots={"inv","status","craftingmenu"}
+local hidden,controls={},nil
+local function updateSlot(key,hide)
+    local w=controls[key]
+    if hidden[key]~=w then hidden[key]=nil end
+    if not (w and w.inst and w.inst:IsValid() and w.IsVisible and w.Hide and w.Show) then return end
+    if hide then
+        if w:IsVisible() then
+            hidden[key]=w
+            w:Hide()
+        end
+    elseif hidden[key] then
+        -- Native gameplay can disable these while we're watching.
+        if key~="status" and controls.craftingandinventoryshown==false then return end
+        if key=="craftingmenu" and (controls.craftingshown==false or controls.craftingactionsblocked) then return end
+        if not w:IsVisible() then w:Show() end
+    end
+end
+local function nativeHud(c)
+    if controls and controls~=c then
+        for _,key in G.ipairs(nativeSlots) do G.pcall(updateSlot,key,false) end
+        hidden={}
+    end
+    controls=c
+    if c then
+        for _,key in G.ipairs(nativeSlots) do G.pcall(updateSlot,key,true) end
+    end
+end
+local function showCinemaBar()
+    local input=G.TheInput
+    if not (input and input.GetScreenPosition and G.TheSim and G.TheSim.GetScreenSize)
+        or (input.ControllerAttached and input:ControllerAttached()) then return true end
+    local pos=input:GetScreenPosition()
+    local width,height=G.TheSim:GetScreenSize()
+    if not (pos and pos.x and pos.y and width and height and width>0 and height>0) then return true end
+    -- Keep the path to the lower rows open, even under Epic Healthbar.
+    peek=pos.y>=height*.95 or (peek and pos.y>=height*.55)
+    return peek
+end
+
 local function drawBar()
     if not bar then return end
     bar:KillAllChildren()
     local function act(op,id) send("request",op,id or "") end
+    local widget=bar
+    local switch=button(bar,layoutButton[layout],collapsed and -126 or -365,0,112,function()
+        if widget~=bar or not active or active~=G.ThePlayer then return end
+        setLayout(nextLayout[layout])
+    end,38)
+    switch:SetHoverText(layout=="compact" and "电影模式下将鼠标移至屏幕顶端唤出操作栏" or "切换当前观战界面")
     if collapsed then
+        button(bar,"退出观战",126,0,112,function() act("exit") end,38)
         button(bar,"展开观战",0,0,124,function() collapsed=false drawBar() end,38)
         return
     end
@@ -466,10 +524,19 @@ local function drawBar()
     actions[#actions+1]={"退出观战",function() act("exit") end}
     for i,a in G.ipairs(actions) do button(bar,a[1],(i-(#actions+1)/2)*143,-42,138,a[2],38) end
 end
+setLayout=function(value)
+    if not active or active~=G.ThePlayer then return end
+    layout=value
+    collapsed=layout~="standard"
+    peek,choices,showMarks=false,nil,false
+    nativeHud(collapsed and active.HUD and active.HUD.controls or nil)
+    drawBar()
+end
 local function attach()
     if bar and not bar.inst:IsValid() then bar=nil end
     local hud=G.ThePlayer and G.ThePlayer.HUD
     local root=hud and hud.controls and hud.controls.top_root
+    nativeHud(active and root and layout~="standard" and hud.controls or nil)
     if not active or not root then return end
     if bar and bar.parent~=root then bar:Kill() bar=nil end
     if not bar then
@@ -487,7 +554,11 @@ local function attach()
                 bar:SetPosition(0,y)
                 lastY=y
             end
-            if active and active==G.ThePlayer and active.HUD==hud and PSSInputReady() then
+            local same=active and active==G.ThePlayer and active.HUD==hud
+            if not same then nativeHud(nil) end
+            local ready=same and PSSInputReady()
+            if ready and layout~="standard" then nativeHud(hud.controls) end
+            if ready and (layout~="cinema" or showCinemaBar()) then
                 bar:Show()
             else
                 bar:Hide()
@@ -503,6 +574,10 @@ PSSView={state=function(id,roam,jump,stamp,marks,kind)
     creature=kind and kind~="" and kind or nil
     viewStamp,slots=stamp,marks or ""
     if id=="" or not jump or not roam then showMarks=false end
+    if id=="" or active~=G.ThePlayer then
+        nativeHud(nil)
+        layout,peek,collapsed="standard",false,false
+    end
     active=id~="" and G.ThePlayer or nil
     mode=G.string.sub(id,1,1)=="@" and "free" or "follow"
     target=mode=="free" and G.string.sub(id,2) or id

@@ -313,3 +313,89 @@ find(root,"兔子 左 4").click()
 assert(picked==16 and scans==2 and not find(root,"兔子 左 4"))
 PSSView.state("")
 print("PASS local shortcut switch, paged picks, slot exclusion and one scan per open")
+
+-- Only the three visible native controls belong to the immersive overlay.
+current=hud
+local c=hud.controls
+c.inv,c.status,c.craftingmenu,c.chat=W(),W(),W(),W()
+c.craftingmenu:Hide()
+local mouse={x=500,y=300}
+TheSim={GetScreenSize=function() return 1000,600 end}
+TheInput={GetScreenPosition=function() return mouse end}
+sent=nil
+PSSView.state("one",true,true)
+local overlay=root.children[#root.children]
+assert(c.inv:IsVisible() and c.status:IsVisible())
+find(overlay,"精简界面").click()
+assert(not c.inv:IsVisible() and not c.status:IsVisible() and c.chat:IsVisible())
+assert(find(overlay,"展开观战") and find(overlay,"退出观战"))
+PSSView.state("@two",true,true)
+find(overlay,"电影模式").click()
+overlay.inst.refresh()
+assert(not overlay:IsVisible())
+mouse.y=599
+blocked=true overlay.inst.refresh()
+assert(not overlay:IsVisible())
+blocked=false overlay.inst.refresh()
+assert(overlay:IsVisible())
+mouse.y=475 overlay.inst.refresh()
+assert(overlay:IsVisible())
+mouse.y=200 overlay.inst.refresh()
+assert(not overlay:IsVisible())
+TheInput=nil overlay.inst.refresh()
+assert(overlay:IsVisible())
+find(overlay,"标准界面").click()
+assert(c.inv:IsVisible() and c.status:IsVisible() and not c.craftingmenu:IsVisible() and not sent)
+print("PASS immersive cycle, top edge reveal, menu focus, missing pointer and no extra RPC")
+
+c.craftingmenu:Show()
+find(overlay,"精简界面").click()
+c.craftingshown=false
+local replacement=W()
+replacement:Hide()
+c.status=replacement
+PSSView.state("")
+assert(c.inv:IsVisible() and not replacement:IsVisible() and not c.craftingmenu:IsVisible())
+PSSView.state("two",true,true)
+local nextBar=root.children[#root.children]
+overlay.inst.refresh()
+assert(find(nextBar,"精简界面") and c.inv:IsVisible())
+find(nextBar,"精简界面").click()
+local newroot=W()
+c.top_root=newroot
+PSSView.state("two",true,true)
+assert(nextBar.killed and not c.inv:IsVisible())
+PSSView.state("")
+assert(c.inv:IsVisible() and not replacement:IsVisible())
+print("PASS immersive exit, stale timer, replaced controls, native crafting toggle and rebuilt root")
+
+PSSView.state("one",true,true)
+local cinema=newroot.children[#newroot.children]
+find(cinema,"精简界面").click()
+find(cinema,"电影模式").click()
+commands.obpanel.localfn()
+data.active=true
+handlers.panel(data)
+assert(find(current,"退出观战") and find(current,"自由观战"))
+find(current,"恢复标准界面").click()
+assert(not find(current,"恢复标准界面") and c.inv:IsVisible())
+current:Close()
+assert(find(cinema,"精简界面"))
+PSSView.state("")
+print("PASS restore standard layout from the personal panel without leaving spectate")
+
+c.status=W()
+c.craftingmenu=W()
+c.craftingshown=true
+c.status.Hide=function() error("optional widget unavailable") end
+PSSView.state("@",true,true)
+local compact=newroot.children[#newroot.children]
+find(compact,"精简界面").click()
+assert(not c.inv:IsVisible() and not c.craftingmenu:IsVisible())
+c.inv:Show()
+compact.inst.refresh()
+assert(not c.inv:IsVisible())
+c.craftingandinventoryshown=false
+PSSView.state("")
+assert(not c.inv:IsVisible() and not c.craftingmenu:IsVisible())
+print("PASS optional widget failure, refreshed inventory and native inventory suppression")
