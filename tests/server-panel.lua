@@ -326,11 +326,16 @@ sent=nil
 PSSView.state("one",true,true)
 local overlay=root.children[#root.children]
 assert(c.inv:IsVisible() and c.status:IsVisible())
-find(overlay,"精简界面").click()
+assert(not find(overlay,"精简界面"))
+local enter=find(overlay,"电影模式")
+enter.click()
 assert(not c.inv:IsVisible() and not c.status:IsVisible() and c.chat:IsVisible())
-assert(find(overlay,"展开观战") and find(overlay,"退出观战"))
+assert(find(overlay,"标准界面").x==enter.x and find(overlay,"退出观战"))
+overlay.inst.refresh()
+assert(overlay:IsVisible() and find(overlay,"自由移动"))
 PSSView.state("@two",true,true)
-find(overlay,"电影模式").click()
+assert(find(overlay,"标准界面") and find(overlay,"恢复跟随"))
+now=now+3.2
 overlay.inst.refresh()
 assert(not overlay:IsVisible())
 mouse.y=599
@@ -346,10 +351,25 @@ TheInput=nil overlay.inst.refresh()
 assert(overlay:IsVisible())
 find(overlay,"标准界面").click()
 assert(c.inv:IsVisible() and c.status:IsVisible() and not c.craftingmenu:IsVisible() and not sent)
+find(overlay,"–").click()
+assert(c.inv:IsVisible() and find(overlay,"展开观战"))
+find(overlay,"电影模式").click()
+assert(not c.inv:IsVisible() and find(overlay,"展开观战"))
+TheInput={GetScreenPosition=function() return mouse end}
+overlay.inst.refresh()
+assert(not overlay:IsVisible()) -- No repeated tutorial during this session.
+TheInput.ControllerAttached=yes
+overlay.inst.refresh()
+assert(overlay:IsVisible())
+TheInput=nil
+find(overlay,"标准界面").click()
+assert(c.inv:IsVisible() and find(overlay,"展开观战") and not sent)
+find(overlay,"展开观战").click()
+print("PASS two direct layout switches preserve manual toolbar collapse independently")
 print("PASS immersive cycle, top edge reveal, menu focus, missing pointer and no extra RPC")
 
 c.craftingmenu:Show()
-find(overlay,"精简界面").click()
+find(overlay,"电影模式").click()
 c.craftingshown=false
 local replacement=W()
 replacement:Hide()
@@ -359,8 +379,8 @@ assert(c.inv:IsVisible() and not replacement:IsVisible() and not c.craftingmenu:
 PSSView.state("two",true,true)
 local nextBar=root.children[#root.children]
 overlay.inst.refresh()
-assert(find(nextBar,"精简界面") and c.inv:IsVisible())
-find(nextBar,"精简界面").click()
+assert(find(nextBar,"电影模式") and c.inv:IsVisible())
+find(nextBar,"电影模式").click()
 local newroot=W()
 c.top_root=newroot
 PSSView.state("two",true,true)
@@ -371,7 +391,6 @@ print("PASS immersive exit, stale timer, replaced controls, native crafting togg
 
 PSSView.state("one",true,true)
 local cinema=newroot.children[#newroot.children]
-find(cinema,"精简界面").click()
 find(cinema,"电影模式").click()
 commands.obpanel.localfn()
 data.active=true
@@ -380,7 +399,7 @@ assert(find(current,"退出观战") and find(current,"自由观战"))
 find(current,"恢复标准界面").click()
 assert(not find(current,"恢复标准界面") and c.inv:IsVisible())
 current:Close()
-assert(find(cinema,"精简界面"))
+assert(find(cinema,"电影模式"))
 PSSView.state("")
 print("PASS restore standard layout from the personal panel without leaving spectate")
 
@@ -389,11 +408,11 @@ c.craftingmenu=W()
 c.craftingshown=true
 c.status.Hide=function() error("optional widget unavailable") end
 PSSView.state("@",true,true)
-local compact=newroot.children[#newroot.children]
-find(compact,"精简界面").click()
+local lastBar=newroot.children[#newroot.children]
+find(lastBar,"电影模式").click()
 assert(not c.inv:IsVisible() and not c.craftingmenu:IsVisible())
 c.inv:Show()
-compact.inst.refresh()
+lastBar.inst.refresh()
 assert(not c.inv:IsVisible())
 c.craftingandinventoryshown=false
 PSSView.state("")

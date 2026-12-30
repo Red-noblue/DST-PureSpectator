@@ -2,7 +2,7 @@
 
 ## 0.8.0-dev · Unreleased · 开发中
 
-- Add session-local standard, compact and cinematic spectator layouts. Restore the standard HUD from the personal panel. 新增[沉浸式观战](docs/immersive-080.md)，可在悬浮栏切换标准、精简和电影模式，在「我的观战」恢复标准界面。
+- Add session-local standard and cinematic spectator layouts with independent toolbar collapse. Restore the standard HUD from the personal panel. 新增[沉浸式观战](docs/immersive-080.md)，可在悬浮栏直接切换标准和电影模式，独立收起操作栏，在「我的观战」恢复标准界面。
 
 ## 0.7.1-rc1 · Unreleased candidate · 未发布候选版
 

@@ -389,8 +389,8 @@ end)
 local names={boat="木船",rabbit="兔子",chester="切斯特",glommer="格罗姆",beefalo="牛",dragonfly="龙蝇"}
 local choices,page
 -- Local to this spectator session. Leave chat, names and the HUD root alone.
-local nextLayout={standard="compact",compact="cinema",cinema="standard"}
-local layoutButton={standard="精简界面",compact="电影模式",cinema="标准界面"}
+local hint,hintUntil
+local cinemaTip="鼠标移到屏幕顶部显示操作栏，也可从观战面板恢复标准界面"
 local nativeSlots={"inv","status","craftingmenu"}
 local hidden,controls={},nil
 local function updateSlot(key,hide)
@@ -434,13 +434,17 @@ end
 local function drawBar()
     if not bar then return end
     bar:KillAllChildren()
+    hint=nil
+    if layout=="cinema" and hintUntil and G.GetTime()<hintUntil and not (choices or showMarks) then
+        hint=label(bar,cinemaTip,0,collapsed and -43 or -85,22,740,gold)
+    end
     local function act(op,id) send("request",op,id or "") end
     local widget=bar
-    local switch=button(bar,layoutButton[layout],collapsed and -126 or -365,0,112,function()
+    local switch=button(bar,layout=="standard" and "电影模式" or "标准界面",collapsed and -126 or -365,0,112,function()
         if widget~=bar or not active or active~=G.ThePlayer then return end
-        setLayout(nextLayout[layout])
+        setLayout(layout=="standard" and "cinema" or "standard")
     end,38)
-    switch:SetHoverText(layout=="compact" and "电影模式下将鼠标移至屏幕顶端唤出操作栏" or "切换当前观战界面")
+    switch:SetHoverText(layout=="standard" and cinemaTip or "恢复标准界面，继续观战")
     if collapsed then
         button(bar,"退出观战",126,0,112,function() act("exit") end,38)
         button(bar,"展开观战",0,0,124,function() collapsed=false drawBar() end,38)
@@ -527,9 +531,10 @@ end
 setLayout=function(value)
     if not active or active~=G.ThePlayer then return end
     layout=value
-    collapsed=layout~="standard"
+    -- Keep the toolbar under the pointer for immediate undo on first use.
+    if layout=="cinema" and not hintUntil then hintUntil=G.GetTime()+3 end
     peek,choices,showMarks=false,nil,false
-    nativeHud(collapsed and active.HUD and active.HUD.controls or nil)
+    nativeHud(layout=="cinema" and active.HUD and active.HUD.controls or nil)
     drawBar()
 end
 local function attach()
@@ -558,7 +563,11 @@ local function attach()
             if not same then nativeHud(nil) end
             local ready=same and PSSInputReady()
             if ready and layout~="standard" then nativeHud(hud.controls) end
-            if ready and (layout~="cinema" or showCinemaBar()) then
+            if hint and G.GetTime()>=hintUntil then
+                hint:Kill()
+                hint=nil
+            end
+            if ready and (layout~="cinema" or showCinemaBar() or hint) then
                 bar:Show()
             else
                 bar:Hide()
@@ -577,6 +586,7 @@ PSSView={state=function(id,roam,jump,stamp,marks,kind)
     if id=="" or active~=G.ThePlayer then
         nativeHud(nil)
         layout,peek,collapsed="standard",false,false
+        hint,hintUntil=nil,nil
     end
     active=id~="" and G.ThePlayer or nil
     mode=G.string.sub(id,1,1)=="@" and "free" or "follow"
