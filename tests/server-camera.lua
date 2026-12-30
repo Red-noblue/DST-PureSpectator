@@ -587,3 +587,27 @@ for i=1,1000 do
     assert(not tick and not fp.current_focus and resumed==i and stops==i)
 end
 print("PASS 1000 automation, delayed timeout, replacement and exit cycles")
+
+-- RB3 keeps selected entities highlighted even when there is no active thread.
+local savedQueue=c.actionqueuer
+local stone={}
+local clears=0
+local idle={inst=ThePlayer,selected_ents={[stone]=false},
+    ClearSelectedEntities=function(self) clears=clears+1 self.selected_ents={} end,
+    ClearSelectionThread=function() error("no selection thread") end}
+c.actionqueuer=idle
+rpc("@","",true,true,"73:1")
+assert(clears==1 and not next(idle.selected_ents),"idle RB3 highlight survived entry")
+idle.selected_ents[stone]=false
+tick()
+assert(clears==2)
+idle.ClearSelectedEntities=function() clears=clears+1 error("unsupported") end
+idle.selected_ents[stone]=true
+tick() tick()
+assert(clears==3)
+idle.inst={}
+idle.selected_ents={[{}]=true}
+tick() assert(clears==3)
+rpc("","")
+c.actionqueuer=savedQueue
+print("PASS idle RB3 selections, immediate reselection and stale cleanup failure")

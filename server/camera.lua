@@ -172,7 +172,7 @@ end
 -- Cancel existing local automation on confirmed entry. Never remove the
 -- third-party components or patch input methods. Avoid repeated stops for
 -- stale task handles left by an incompatible version of an optional mod.
-local stoppedAction,stoppedSelection,stoppedRoute
+local stoppedAction,stoppedSelection,stoppedRoute,staleHighlight
 local function interrupt(obj,key)
     local fn=obj[key]
     if G.type(fn)=="function" then G.pcall(fn,obj) end
@@ -184,11 +184,21 @@ local function stopAutomation(p)
         local action,selection=q.action_thread,q.selection_thread or q.clicked
         local changed=(action and action~=stoppedAction) or (selection and selection~=stoppedSelection)
         stoppedAction,stoppedSelection=action,selection
+        -- RB3 can leave a selected entity after the selection thread ends.
+        -- A left-click entry has value false, so check the key, not the value.
+        local entries=q.selected_ents
+        local selected=G.type(entries)=="table" and G.next(entries)
         if changed then
             interrupt(q,"ClearSelectionThread")
             interrupt(q,"ClearActionThread")
+        end
+        if changed or (selected and selected~=staleHighlight) then
             interrupt(q,"ClearSelectedEntities")
         end
+        -- Allow an immediate reselection, but never retry a stuck entry every tick.
+        staleHighlight=selected and q.selected_ents==entries and entries[selected]~=nil and selected or nil
+    else
+        staleHighlight=nil
     end
     local path=c and c.ngl_pathfollower
     local route=path and path.inst==p and path.in_updating and (path.dest or path.path)
@@ -210,14 +220,14 @@ local function reset(keepNight)
     release()
     owner,focus,target,timer = nil,nil,nil,nil
     if not keepNight then
-        stoppedAction,stoppedSelection,stoppedRoute=nil,nil,nil
+        stoppedAction,stoppedSelection,stoppedRoute,staleHighlight=nil,nil,nil,nil
         updateBar("")
     end
 end
 
 AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump,stamp,slots,creature)
     if id=="" or owner~=G.ThePlayer then
-        stoppedAction,stoppedSelection,stoppedRoute=nil,nil,nil
+        stoppedAction,stoppedSelection,stoppedRoute,staleHighlight=nil,nil,nil,nil
         automatic=false
         clearNight()
     end
