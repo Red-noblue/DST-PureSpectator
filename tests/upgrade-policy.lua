@@ -1,5 +1,5 @@
--- Usage: lua5.1 tests/upgrade-policy.lua path/to/v0.6.0/server/policy.lua
-local previous=assert(arg[1],"provide a trusted 0.6.0 policy file")
+-- Usage: lua5.1 tests/upgrade-policy.lua path/to/v0.7.0-rc1/server/policy.lua
+local previous=assert(arg[1],"provide a trusted previous policy file")
 local host,guest,manager,temp={userid="host"},{userid="guest"},{userid="mgr"},{userid="tmp"}
 TheNet={GetClientTableForUser=function(_,id) return {admin=id==host.userid} end}
 local function open(path,data)
@@ -36,4 +36,4 @@ assert(rc.change(host,guest,"revoke"))
 assert(rc.restoreDefaults(host,rc.version()))
 verify(open(previous,snapshot))
 verify(open(previous,roundtrip))
-print("PASS 0.6.0 saved settings, roles and grants across upgrade and rollback")
+print("PASS previous release saved settings, roles and grants across upgrade and rollback")

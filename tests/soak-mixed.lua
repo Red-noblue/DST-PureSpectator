@@ -1,5 +1,8 @@
 -- 32 simulated peers. Half of the observers stay connected throughout,
--- the rest make 120 staggered visits each while the same two targets move.
+-- the rest make 120 staggered visits each per hour while the same two targets move.
+local hours=(...) or 1
+assert(type(hours)=="number" and hours>=1 and hours%1==0)
+local finish=36000*hours
 local player,request,_,advance=assert(loadfile("tests/server-state.lua"))("benchmark")
 local peers={}
 for i=1,32 do peers[i]=player("peer"..i,i) end
@@ -41,10 +44,10 @@ return function()
         else
             assert(not p.update and p.x==i)
         end
-        if tick==36000 and steady then leave(p,i) end
+        if tick==finish and steady then leave(p,i) end
     end
-    if tick==36000 then
-        assert(visits==1815 and switches==5400)
+    if tick==finish then
+        assert(visits==15+1800*hours and switches==5400*hours)
         for i=3,32 do assert(not peers[i].update and peers[i].x==i) end
     end
     if tick%3000==0 then

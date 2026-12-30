@@ -27,11 +27,12 @@ jobs:
       - run: lua5.1 tests/server-domain.lua
       - run: lua5.1 tests/server-cleanup.lua
       - run: lua5.1 tests/server-reconnect.lua
+      - run: lua5.1 tests/server-retention.lua
       - run: lua5.1 tests/server-marks.lua
       - run: lua5.1 tests/server-creature.lua
       - run: lua5.1 tests/server-transitions.lua
       - run: lua5.1 tests/soak-run.lua boat
-      - run: lua5.1 tests/soak-run.lua mixed
+      - run: lua5.1 tests/soak-run.lua mixed fast 2
       - name: Check the server archive
         run: |
           git archive --format=zip --prefix=PureSpectatorServer/ -o "$RUNNER_TEMP/spectator.zip" HEAD:server

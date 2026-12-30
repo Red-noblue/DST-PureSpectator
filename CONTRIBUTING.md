@@ -25,6 +25,7 @@ lua5.1 tests/bookmark.lua
 lua5.1 tests/server-domain.lua
 lua5.1 tests/server-cleanup.lua
 lua5.1 tests/server-reconnect.lua
+lua5.1 tests/server-retention.lua
 ```
 
 Windows users can use Lua 5.1's lua.exe and check each file separately with luac.exe. No Steam account is needed for these tests.
@@ -43,3 +44,9 @@ The three soak commands above run accelerated replays. See [timing and limitatio
 Open a focused PR and state which checks you ran. For UI changes, include a screenshot with private information removed. Keep permissions and position checks on the server.
 
 每个 PR 聚焦一个改动，写明已测及未测项目。界面改动可附脱敏截图。权限及位置校验由服务端负责。
+
+### Candidate checks · 候选版本验证
+
+Run `lua5.1 tests/soak-run.lua mixed fast 10` to simulate ten hours with one Lua state. The clock is accelerated. To check a trusted previous release, export its policy to a temporary file and pass that path to `lua5.1 tests/upgrade-policy.lua`.
+
+用 `lua5.1 tests/soak-run.lua mixed fast 10` 在同一个 Lua 环境内加速模拟十小时。升级测试会执行传入的 Lua 文件，只使用可信旧版本。将对应标签的策略文件导出到临时目录，再运行 `lua5.1 tests/upgrade-policy.lua <旧版策略文件路径>`。

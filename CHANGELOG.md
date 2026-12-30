@@ -1,6 +1,6 @@
 # Changelog · 更新记录
 
-## 0.7.1-dev · Unreleased · 开发中
+## 0.7.1-rc1 · Unreleased candidate · 未发布候选版
 
 - Respect the native prediction setting for free-camera lead. Discard stale camera writes on exit. 自由观战时尊重原生延迟补偿偏好，退出后丢弃本帧尚未完成的观战镜头写入。
 - Freeze tracking on identity mismatch and reuse the target position within a camera frame. 目标身份变化时停止旧镜头更新，同帧复用坐标并保留其他模组的偏移回调契约。
