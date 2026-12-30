@@ -242,7 +242,7 @@ local function reset(keepNight)
     end
 end
 
-AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump,stamp,slots,creature)
+AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump,stamp,slots,creature,vitals)
     if id=="" or owner~=G.ThePlayer then
         stoppedAction,stoppedSelection,stoppedRoute,staleHighlight=nil,nil,nil,nil
         automatic=false
@@ -252,7 +252,7 @@ AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump,stamp,slots,creature
     canResume=G.string.sub(id,1,1)=="@" and #id>1
     viewStamp=stamp
     local free = G.string.sub(id,1,1)=="@"
-    updateBar(id,roam,jump,stamp,slots,creature)
+    updateBar(id,roam,jump,stamp,slots,creature,vitals)
     if msg~="" and G.ChatHistory then G.ChatHistory:OnSystemMessage("[观战] "..msg) end
     if id~="" and not free and owner and owner==G.ThePlayer and target and trackedId==id and target.userid==id and target:IsValid()
         and focus and focus.inst:IsValid() and cameraRoam==roam then return end

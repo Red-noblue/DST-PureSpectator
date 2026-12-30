@@ -183,7 +183,7 @@ find(current,"服务器设置").click()
 find(current,">").click()
 find(current,"保存设置").click()
 current.accept()
-assert(sent[2]=="save" and sent[3]=="BAAABAA" and sent[4]==3)
+assert(sent[2]=="save" and sent[3]=="BAAABAAA" and sent[4]==3)
 handlers.panel(admin)
 find(current,"恢复开服设置").click()
 assert(sent[2]=="save")
@@ -418,3 +418,42 @@ c.craftingandinventoryshown=false
 PSSView.state("")
 assert(not c.inv:IsVisible() and not c.craftingmenu:IsVisible())
 print("PASS optional widget failure, refreshed inventory and native inventory suppression")
+
+-- Pull only while the viewer has deliberately expanded a permitted card.
+c.craftingandinventoryshown=true
+c.status=W()
+PSSView.state("one",true,true,"A","","","off")
+local stats=newroot.children[#newroot.children]
+assert(not find(stats,"目标状态"))
+PSSView.state("one",true,true,"B","","","full")
+sent=nil
+stats.inst.refresh()
+assert(not sent)
+find(stats,"目标状态").click()
+assert(sent[2]=="vitals" and sent[3]=="B")
+local firstSeq=sent[4]
+handlers.vitals("B",firstSeq,72,33,51)
+local function hasText(s)
+    for _,child in ipairs(stats.children) do if child.str==s then return true end end
+end
+assert(hasText("目标生命 72%    饥饿 33%    理智 51%"))
+PSSView.state("two",true,true,"C","","","health")
+handlers.vitals("B",firstSeq,72,33,51)
+assert(not hasText("目标生命 72%"))
+handlers.vitals("C",sent[4],47,88,99)
+assert(hasText("目标生命 47%"))
+sent=nil
+blocked=true now=now+3 stats.inst.refresh()
+assert(not sent)
+blocked=false stats.inst.refresh()
+assert(hasText("目标状态暂不可用") and sent[2]=="vitals")
+find(stats,"电影模式").click()
+sent=nil now=now+4 stats.inst.refresh()
+assert(not sent and not find(stats,"目标状态"))
+PSSView.state("@two",true,true,"D","","","full")
+find(stats,"标准界面").click()
+assert(not sent and not find(stats,"目标状态"))
+PSSView.state("")
+handlers.vitals("C",firstSeq,99,99,99)
+assert(not sent)
+print("PASS opt-in target stats, stale reply isolation, expiry, movie and free-camera silence")

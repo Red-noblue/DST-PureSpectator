@@ -47,6 +47,7 @@ Starting with 0.7.0-rc1. Hosting and dedicated servers share seven settings. A n
 | roam | Free movement · 自由移动 |
 | ocean | Sea access subject to platform and arena restrictions · 海上移动，仍受船只及场地限制 |
 | jump | Jump to a player in free mode · 自由观战时传送到目标 |
+| vitals | 0.8.0-dev only · 仅开发版。默认 `"off"`，`"health"` 仅生命，`"full"` 生命、饥饿、理智。对所有获准跟随的观战者生效。 |
 | notify | Notify the target · 被观战通知 |
 | limit | 0 = unlimited · 不限人数。1 / 2 / 3 / 4 / 5 / 6 / 8 / 10 / 12 / 16 / 32 |
 

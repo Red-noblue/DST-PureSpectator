@@ -12,6 +12,33 @@ end
 AddClientModRPCHandler(ns,"panel",function(payload)
     if panel then panel:Receive(G.json.decode(payload)) end
 end)
+local card,scope,expanded,nextRead,expires
+local sequence=0
+local function visibleCard()
+    return card and bar and active and active==G.ThePlayer and bar.inst:IsValid()
+        and bar:IsVisible() and card.inst:IsValid() and PSSInputReady()
+end
+local function pct(value)
+    return G.type(value)=="number" and value>=0 and value<=100 and value.."%" or "—"
+end
+AddClientModRPCHandler(ns,"vitals",function(stamp,seq,hp,hunger,sanity)
+    if stamp~=viewStamp or seq~=sequence or not nextRead or G.GetTime()>nextRead+1
+        or not visibleCard() then return end
+    local text="目标生命 "..pct(hp)
+    if scope=="full" then text=text.."    饥饿 "..pct(hunger).."    理智 "..pct(sanity) end
+    card:SetString(text)
+    expires=G.GetTime()+2
+end)
+local function refreshCard()
+    if not card then return end
+    local now=G.GetTime()
+    if expires and now>=expires then card:SetString("目标状态暂不可用") expires=nil end
+    if (not nextRead or now>=nextRead) and visibleCard() then
+        sequence=sequence+1
+        nextRead=now+1
+        send("panel","vitals",viewStamp,sequence)
+    end
+end
 if G.TheNet:IsDedicated() then return end
 
 local Widget = G.require("widgets/widget")
@@ -58,8 +85,8 @@ end
 
 local tabs={"我的观战","观战管理","权限管理","服务器设置"}
 local fields=PSSPolicy.fields
-local titles={"观战准入","自由移动","海上观战","传送至目标","移动速度","观战人数上限","通知被观战者"}
-local values={all="所有玩家",grant="授权玩家",admin="管理员",[true]="开启",[false]="关闭",[0]="不限制"}
+local titles={"观战准入","自由移动","海上观战","传送至目标","移动速度","观战人数上限","通知被观战者","目标状态"}
+local values={off="关闭",health="仅生命",full="生命、饥饿、理智",all="所有玩家",grant="授权玩家",admin="管理员",[true]="开启",[false]="关闭",[0]="不限制"}
 local roles={[2]="原生管理员",[1]="观战管理员",temp="临时授权",long="长期授权",none="未授权"}
 local function role(row)
     return roles[row.rank] or roles[row.grant]
@@ -265,7 +292,7 @@ function Panel:Settings()
     end
     local draft=self.draft
     for i,key in G.ipairs(fields) do
-        local y=108-(i-1)*41
+        local y=108-(i-1)*37
         label(b,titles[i],-182,y,23)
         local value=label(b,values[draft[key]] or G.tostring(draft[key]),155,y,23,210,gold)
         local opts=PSSPolicy.choices[key]
@@ -433,6 +460,7 @@ end
 
 local function drawBar()
     if not bar then return end
+    card,nextRead,expires=nil,nil,nil
     bar:KillAllChildren()
     hint=nil
     if layout=="cinema" and hintUntil and G.GetTime()<hintUntil and not (choices or showMarks) then
@@ -525,6 +553,20 @@ local function drawBar()
             if first+2<#choices then button(bar,">",260,-84,44,function() page=page+1 drawBar() end,38) end
         end
     end
+    if mode=="follow" and not creature and layout=="standard" and viewStamp and viewStamp~=""
+        and (scope=="health" or scope=="full") then
+        actions[#actions+1]={expanded and "收起状态" or "目标状态",function()
+            choices=nil
+            expanded=not expanded
+            drawBar()
+        end}
+        if expanded and not choices then
+            card=label(bar,"正在读取目标状态…",0,-84,23,540,gold)
+            if card.SetClickable then card:SetClickable(false) end
+            expires=G.GetTime()+2
+            refreshCard()
+        end
+    end
     actions[#actions+1]={"退出观战",function() act("exit") end}
     for i,a in G.ipairs(actions) do button(bar,a[1],(i-(#actions+1)/2)*143,-42,138,a[2],38) end
 end
@@ -569,6 +611,7 @@ local function attach()
             end
             if ready and (layout~="cinema" or showCinemaBar() or hint) then
                 bar:Show()
+                refreshCard()
             else
                 bar:Hide()
             end
@@ -578,7 +621,10 @@ local function attach()
     end
     drawBar()
 end
-PSSView={state=function(id,roam,jump,stamp,marks,kind)
+PSSView={state=function(id,roam,jump,stamp,marks,kind,vitals)
+    scope=vitals
+    if id=="" or active~=G.ThePlayer or scope=="off" then expanded=false end
+    card,nextRead,expires=nil,nil,nil
     choices=nil
     creature=kind and kind~="" and kind or nil
     viewStamp,slots=stamp,marks or ""

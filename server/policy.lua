@@ -5,11 +5,11 @@ local speed = GetModConfigData("speed")
 local defaults = {
     access = access == false and "all" or access == true and "admin" or "grant",
     speed = (speed == 6 or speed == 15) and speed or 10,
-    roam = true, ocean = true, jump = true, limit = 0, notify = false,
+    roam = true, ocean = true, jump = true, limit = 0, notify = false, vitals = "off",
 }
 local choices = {
     access={"grant","all","admin"}, speed={6,10,15}, limit={0,1,2,3,4,5,6,8,10,12,16,32},
-    roam={true,false}, ocean={true,false}, jump={true,false}, notify={false,true},
+    roam={true,false}, ocean={true,false}, jump={true,false}, notify={false,true}, vitals={"off","health","full"},
 }
 local function valid(k,v)
     for _,option in G.ipairs(choices[k] or {}) do
@@ -17,7 +17,7 @@ local function valid(k,v)
     end
     return false
 end
-for _,key in G.ipairs({"roam","ocean","jump","limit","notify"}) do
+for _,key in G.ipairs({"roam","ocean","jump","limit","notify","vitals"}) do
     local value=GetModConfigData(key)
     if valid(key,value) then defaults[key]=value end
 end
@@ -98,7 +98,7 @@ local function change(actor,p,op)
     return true
 end
 -- One bounded ASCII token per settings form, independent of RPC vararg limits.
-local fields={"access","roam","ocean","jump","speed","limit","notify"}
+local fields={"access","roam","ocean","jump","speed","limit","notify","vitals"}
 local function pack(draft)
     local chars={}
     for i,key in G.ipairs(fields) do

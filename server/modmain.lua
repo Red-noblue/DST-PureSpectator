@@ -6,7 +6,7 @@ local rules = policy.rules
 local serial = 0
 local sessions = {}
 local function reply(p, id, msg, stamp, slots, creature)
-    SendModRPCToClient(GetClientModRPC(ns, "state"), p.userid, id or "", msg, rules.roam, rules.jump, stamp or "", slots or "", creature or "")
+    SendModRPCToClient(GetClientModRPC(ns, "state"), p.userid, id or "", msg, rules.roam, rules.jump, stamp or "", slots or "", creature or "", rules.vitals)
 end
 
 -- Separate feedback from camera state: notices must never reset a live view.
@@ -861,9 +861,34 @@ local function roleChange(actor,p,op)
     return true
 end
 
+-- Resolve only the current server-owned target. The client cannot select a
+-- user to query, or request a wider scope than the shard permits.
+local function percent(component)
+    if not (component and component.GetPercent) then return -1 end
+    local ok,v=G.pcall(component.GetPercent,component)
+    if not ok or G.type(v)~="number" or v~=v then return -1 end
+    return G.math.floor(G.math.max(0,G.math.min(1,v))*100+.5)
+end
+local function readVitals(p,stamp,seq,now)
+    local s=sessions[p]
+    if not s or s.free or s.creature or not s.stamp or stamp~=s.stamp
+        or (rules.vitals~="health" and rules.vitals~="full")
+        or G.type(seq)~="number" or seq<1 or seq>2147483647 or seq%1~=0
+        or (s.nextVitals and now<s.nextVitals) then return end
+    s.nextVitals=now+.9
+    local t=s.target
+    if not t or t==p or t.userid~=s.viewId or not alive(p) or not policy.can(p)
+        or lostTarget(t) or not eligible(t) then return end
+    local c=t.components
+    local full=rules.vitals=="full"
+    SendModRPCToClient(GetClientModRPC(ns,"vitals"),p.userid,stamp,seq,percent(c.health),
+        full and percent(c.hunger) or -1,full and percent(c.sanity) or -1)
+end
+
 AddModRPCHandler(ns,"panel",function(p,op,id,version)
     if not connected(p) then return end
     local now=G.GetTime()
+    if op=="vitals" then return readVitals(p,id,version,now) end
     if op=="close" then
         if p._pss_panel and id==p._pss_panel.data.receipt then p._pss_panel=nil end
         return

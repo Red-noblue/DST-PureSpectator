@@ -8,6 +8,11 @@ client_only_mod = false
 all_clients_require_mod = true
 server_only_mod = false
 configuration_options = {
+    {name="vitals", label="目标状态 / Target stats", options={
+        {description="关闭 / Off", data="off"},
+        {description="仅生命 / Health", data="health"},
+        {description="生命、饥饿、理智 / All three", data="full"},
+    }, default="off"},
     {name="admins", label="观战权限 / Access", options={
         {description="实时授权 / Grant", data="grant"},
         {description="仅管理员 / Admins", data=true},
