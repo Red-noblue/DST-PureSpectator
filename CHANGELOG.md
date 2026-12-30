@@ -2,6 +2,7 @@
 
 ## 0.8.0-dev · Unreleased · 开发中
 
+- Drag the spectator toolbar between top and bottom docks. 标准模式下拖动「移」可上下停靠，客户端记住方向，可从个人面板恢复顶部。
 - Keep target stats on the second toolbar row with a translucent backdrop. 目标状态移至操作栏第二行，增加半透明深色底。
 - Add optional target percentages with per-shard access control. 目标状态卡默认关闭，服主可仅开放生命或开放生命、饥饿和理智。
 - Add session-local standard and cinematic spectator layouts with independent toolbar collapse. Restore the standard HUD from the personal panel. 新增[沉浸式观战](docs/immersive-080.md)，可在悬浮栏直接切换标准和电影模式，独立收起操作栏，在「我的观战」恢复标准界面。

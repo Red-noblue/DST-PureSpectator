@@ -469,3 +469,89 @@ PSSView.state("")
 handlers.vitals("C",firstSeq,99,99,99)
 assert(not sent)
 print("PASS opt-in target stats, stale reply isolation, expiry, movie and free-camera silence")
+
+-- Docking is local. A late disk read cannot undo a more recent drag.
+local saved,loadDock,down=nil,nil,false
+TheSim.GetPersistentString=function(_,key,cb) loadDock=cb end
+TheSim.SetPersistentString=function(_,key,value) saved=value end
+TheInput={GetScreenPosition=function() return mouse end,IsMouseDown=function() return down end}
+MOUSEBUTTON_LEFT=1000
+local scale=1
+function W:GetWorldScale() error("UITransform has no GetWorldScale") end
+function W:GetScale() return {y=scale} end
+dofile("server/panel.lua")
+PSSView.state("one",true,true)
+local dock=newroot.children[#newroot.children]
+local grip=find(dock,"移")
+sent=nil
+mouse.y=570 down=true grip.down()
+mouse.y=565 down=false dock.inst.refresh()
+assert(not saved and dock.y==-33)
+mouse.y=570 down=true grip.down()
+mouse.y=100 dock.inst.refresh()
+down=false dock.inst.refresh()
+assert(saved=="bottom" and dock.y==-400 and not sent)
+loadDock(true,"top")
+c.epichealthbar=W()
+dock.inst.refresh()
+assert(dock.y==-400)
+scale=2 dock.inst.refresh()
+assert(dock.y==-133)
+scale=1 dock.inst.refresh()
+assert(dock.y==-400)
+find(dock,"电影模式").click()
+dock.inst.refresh()
+assert(dock.y==-133 and not find(dock,"移"))
+find(dock,"标准界面").click()
+dock.inst.refresh()
+assert(dock.y==-400)
+PSSView.state("")
+PSSView.state("two",true,true)
+dock=newroot.children[#newroot.children]
+assert(dock.y==-400)
+commands.obpanel.localfn()
+handlers.panel(data)
+find(current,"恢复顶部").click()
+current:Close()
+dock.inst.refresh()
+assert(saved=="top" and dock.y==-133)
+c.epichealthbar=nil dock.inst.refresh()
+assert(dock.y==-33)
+PSSView.state("")
+print("PASS dock threshold, delayed preference, scale fallback, boss, cinema, re-entry and reset")
+
+dofile("server/panel.lua")
+PSSView.state("@two",true,true,"new:1","100")
+loadDock(true,"bottom")
+dock=newroot.children[#newroot.children]
+dock.inst.refresh()
+assert(dock.y==-400)
+find(dock,"机位").click()
+dock.inst.refresh()
+assert(dock.y==-314)
+find(dock,"收起机位").click()
+dock.inst.refresh()
+mouse.y=200 down=true find(dock,"移").down()
+mouse.y=530 dock:OnUpdate()
+assert(dock.y==-70)
+blocked=true dock:OnUpdate()
+assert(dock.y==-400 and saved=="top")
+blocked=false
+mouse.y=200 find(dock,"移").down()
+mouse.y=530 dock:OnUpdate()
+PSSView.state("")
+down=false dock:OnUpdate()
+assert(saved=="top" and dock.killed)
+print("PASS persisted dock, bookmark clearance and drag cancellation on focus loss or exit")
+
+PSSView.state("one",true,true)
+dock=newroot.children[#newroot.children]
+grip=find(dock,"移")
+grip.click()
+dock.inst.refresh()
+assert(dock.y==-33 and saved=="top")
+grip.click()
+dock.inst.refresh()
+assert(dock.y==-400 and saved=="bottom")
+PSSView.state("")
+print("PASS local dock toggle without dragging or a keyboard binding")

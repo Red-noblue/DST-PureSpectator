@@ -64,6 +64,30 @@ local function button(root,str,x,y,width,fn,height,icon)
     return add(root,T.StandardButton(fn,str,{width,height or 48},icon),x,y)
 end
 local layout,peek,setLayout="standard",false,nil
+-- Store a dock, never screen pixels. Only the local client reads this key.
+local dockKey="pure_spectator_dock_v1"
+local bottom,loaded,chosen,drag=false,false,false,nil
+local function loadDock()
+    if loaded then return end
+    loaded=true
+    if G.TheSim and G.TheSim.GetPersistentString then
+        G.pcall(G.TheSim.GetPersistentString,G.TheSim,dockKey,function(ok,value)
+            if ok and not chosen then bottom=value=="bottom" end
+        end)
+    end
+end
+local function chooseDock(value)
+    chosen,bottom=true,value
+    if G.TheSim and G.TheSim.SetPersistentString then
+        G.pcall(G.TheSim.SetPersistentString,G.TheSim,dockKey,value and "bottom" or "top",false)
+    end
+end
+local function cancelDrag()
+    if drag and drag.widget.StopUpdating and drag.widget.inst:IsValid() then
+        drag.widget:StopUpdating()
+    end
+    drag=nil
+end
 local function client(id)
     return id and id~="" and G.TheNet:GetClientTableForUser(id) or nil
 end
@@ -189,7 +213,14 @@ function Panel:Personal()
     end
     local status=not d.can and "尚无观战权限" or not d.active and "未观战"
         or mode=="free" and "自由移动" or "跟随中 · "..name(target)
-    label(b,status,-72,105,26,470,gold)
+    label(b,status,-72,105,26,bottom and 278 or 470,gold)
+    if bottom then
+        button(b,"恢复顶部",-310,105,144,function()
+            cancelDrag()
+            chooseDock(false)
+            self:Draw()
+        end,36):SetHoverText("恢复观战操作栏的默认位置")
+    end
     if PSSShortcuts then
         button(b,PSSShortcuts.enabled() and "组合键 开" or "组合键 关",285,105,150,function()
             PSSShortcuts.toggle()
@@ -459,9 +490,38 @@ local function showCinemaBar()
     return peek
 end
 
+local function dockPosition(widget,top,ready)
+    if layout=="cinema" or not (bottom or drag) then return top end
+    local sim=G.TheSim
+    if not (sim and sim.GetScreenSize and widget.GetScale) then cancelDrag() return top end
+    local _,height=sim:GetScreenSize()
+    local scale=widget:GetScale().y
+    if not height or not scale or scale<=0 then cancelDrag() return top end
+    -- Leave space for the inventory and for the optional rows of destinations.
+    local low=(showMarks and 286 or choices and 244 or 200)-height/scale
+    if low>top-100 then cancelDrag() return top end
+    if drag then
+        local input=G.TheInput
+        local pos=ready and input and input:GetScreenPosition()
+        if not pos or drag.widget~=widget or scale~=drag.scale then
+            cancelDrag()
+        else
+            local dy=pos.y-drag.start
+            local y=G.math.max(low,G.math.min(top,drag.origin+dy/scale))
+            if G.math.abs(dy)>=8 then drag.moved=true end
+            if not input:IsMouseDown(G.MOUSEBUTTON_LEFT) then
+                if drag.moved then chooseDock(y<(top+low)/2) end
+                cancelDrag()
+            elseif drag.moved then return y end
+        end
+    end
+    return bottom and low or top
+end
+
 local function drawBar()
     if not bar then return end
     card,nextRead,expires=nil,nil,nil
+    cancelDrag()
     bar:KillAllChildren()
     hint=nil
     if layout=="cinema" and hintUntil and G.GetTime()<hintUntil and not (choices or showMarks) then
@@ -474,6 +534,30 @@ local function drawBar()
         setLayout(layout=="standard" and "cinema" or "standard")
     end,38)
     switch:SetHoverText(layout=="standard" and cinemaTip or "恢复标准界面，继续观战")
+    if layout=="standard" then
+        local grip=button(bar,"移",collapsed and 210 or 379,0,44,function()
+            if widget~=bar or not PSSInputReady() then return end
+            local moved=drag and drag.moved
+            if drag then
+                local pos=G.TheInput:GetScreenPosition()
+                moved=moved or (pos and G.math.abs(pos.y-drag.start)>=8)
+            end
+            if not moved then
+                cancelDrag()
+                chooseDock(not bottom)
+            end
+        end,36)
+        grip:SetHoverText("点击切换上下位置，也可按住拖动")
+        grip:SetOnDown(function()
+            local input=G.TheInput
+            if widget~=bar or not PSSInputReady() or not widget.GetScale
+                or not (input and input.GetScreenPosition and input.IsMouseDown and G.MOUSEBUTTON_LEFT) then return end
+            local pos=input:GetScreenPosition()
+            if not pos then return end
+            drag={widget=widget,start=pos.y,origin=widget.pssY,scale=widget:GetScale().y}
+            if widget.StartUpdating then widget:StartUpdating() end
+        end)
+    end
     if collapsed then
         button(bar,"退出观战",126,0,112,function() act("exit") end,38)
         button(bar,"展开观战",0,0,124,function() collapsed=false drawBar() end,38)
@@ -601,24 +685,30 @@ local function attach()
     nativeHud(active and root and layout~="standard" and hud.controls or nil)
     if not active or not root then return end
     if bar and bar.parent~=root then bar:Kill() bar=nil end
+    loadDock()
     if not bar then
         bar=add(root,Widget("PureSpectatorBar"),0,-33)
         local widget=bar
-        local lastY=-33
-        local function refresh()
+        widget.pssY=-33
+        local function position()
             if bar~=widget then return end
             -- Epic Healthbar shares top_root. Move our controls only.
             local boss=hud.controls and hud.controls.epichealthbar
             -- Other HUDs may replace their widget between two refreshes.
             local visible=boss and boss.inst and boss.inst:IsValid() and boss.IsVisible and boss:IsVisible()
-            local y=visible and -133 or -33
-            if lastY~=y then
-                bar:SetPosition(0,y)
-                lastY=y
-            end
             local same=active and active==G.ThePlayer and active.HUD==hud
-            if not same then nativeHud(nil) end
             local ready=same and PSSInputReady()
+            local y=dockPosition(widget,visible and -133 or -33,ready)
+            if widget.pssY~=y then
+                widget:SetPosition(0,y)
+                widget.pssY=y
+            end
+            return same,ready
+        end
+        local function refresh()
+            if bar~=widget then return end
+            local same,ready=position()
+            if not same then nativeHud(nil) end
             if ready and layout~="standard" then nativeHud(hud.controls) end
             if hint and G.GetTime()>=hintUntil then
                 hint:Kill()
@@ -630,6 +720,9 @@ local function attach()
             else
                 bar:Hide()
             end
+        end
+        widget.OnUpdate=function()
+            if drag and drag.widget==widget and widget==bar then position() end
         end
         refresh()
         bar.inst:DoPeriodicTask(.15,refresh)
@@ -654,6 +747,7 @@ PSSView={state=function(id,roam,jump,stamp,marks,kind,vitals)
     target=mode=="free" and G.string.sub(id,2) or id
     allowRoam,allowJump=roam,jump
     if not active then
+        cancelDrag()
         if bar and bar.inst:IsValid() then bar:Kill() end
         bar,collapsed=nil,false
     else
