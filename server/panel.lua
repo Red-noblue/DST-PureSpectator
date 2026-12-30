@@ -21,18 +21,36 @@ end
 local function pct(value)
     return G.type(value)=="number" and value>=0 and value<=100 and value.."%" or "—"
 end
+local normal,warning={1,.94,.78,1},{1,.48,.39,1}
+local function renderVitals(hp,hunger,sanity)
+    local values={hp,hunger,sanity}
+    card:SetString("")
+    for i,cell in G.ipairs(card.cells) do
+        local v=values[i]
+        local low=i==1 and G.type(v)=="number" and v>=0 and v<=30
+        cell.icon:Show()
+        cell.value:Show()
+        cell.value:SetColour(G.unpack(low and warning or normal))
+        cell.value:SetString((low and "! " or "")..pct(v))
+    end
+end
 AddClientModRPCHandler(ns,"vitals",function(stamp,seq,hp,hunger,sanity)
     if stamp~=viewStamp or seq~=sequence or not nextRead or G.GetTime()>nextRead+1
         or not visibleCard() then return end
-    local text="目标生命 "..pct(hp)
-    if scope=="full" then text=text.."    饥饿 "..pct(hunger).."    理智 "..pct(sanity) end
-    card:SetString(text)
+    renderVitals(hp,hunger,sanity)
     expires=G.GetTime()+2
 end)
 local function refreshCard()
     if not card then return end
     local now=G.GetTime()
-    if expires and now>=expires then card:SetString("目标状态暂不可用") expires=nil end
+    if expires and now>=expires then
+        for _,cell in G.ipairs(card.cells) do
+            cell.icon:Hide()
+            cell.value:Hide()
+        end
+        card:SetString("暂无数据")
+        expires=nil
+    end
     if (not nextRead or now>=nextRead) and visibleCard() then
         sequence=sequence+1
         nextRead=now+1
@@ -648,10 +666,24 @@ local function drawBar()
         if expanded and not choices then
             -- Keep the target readout under the name, between the actions.
             local shade=add(bar,Image("images/global.xml","square.tex"),0,-42)
-            shade:SetSize(330,34)
+            local full=scope=="full"
+            shade:SetSize(full and 330 or 110,34)
             shade:SetTint(.06,.04,.02,.84)
             shade:SetClickable(false)
-            card=label(bar,"正在读取目标状态…",0,-42,24,322,{1,.94,.78,1})
+            card=label(bar,"读取中…",0,-42,22,104,normal)
+            card.cells={}
+            for i=1,full and 3 or 1 do
+                local x=full and (i-2)*110 or 0
+                local key=({"health","hunger","sanity"})[i]
+                local icon=add(bar,Image("images/scrapbook.xml","icon_"..key..".tex"),x-31,-42)
+                icon:SetSize(28,28)
+                icon:SetClickable(false)
+                icon:Hide()
+                local value=label(bar,"",x+15,-42,25,nil,normal)
+                value:SetClickable(false)
+                value:Hide()
+                card.cells[i]={icon=icon,value=value}
+            end
             if card.SetClickable then card:SetClickable(false) end
             expires=G.GetTime()+2
             refreshCard()

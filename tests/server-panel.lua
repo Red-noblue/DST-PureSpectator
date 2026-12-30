@@ -42,6 +42,7 @@ function W:OnDestroy() self:Kill() end
 function W:GetRegionSize() return 100 end
 W.SetTruncatedString=W.SetString
 W.SetColour,W.SetScale,W.Set,W.SetHoverText,W.Select=noop,noop,noop,noop,noop
+function W:SetColour(r,g,b,a) self.colour={r,g,b,a} end
 function W:GetString() return self.str end
 function W:SetScale(s) self.scale=s end
 local function button(fn,text)
@@ -445,20 +446,35 @@ assert(find(stats,"退出观战").x==330 and find(stats,"收起状态").x==222)
 print("PASS two-row target readout with non-interactive shade and clear action lanes")
 local firstSeq=sent[4]
 handlers.vitals("B",firstSeq,72,33,51)
-local function hasText(s)
-    for _,child in ipairs(stats.children) do if child.str==s then return true end end
+local function currentCard()
+    for _,child in ipairs(stats.children) do if child.cells then return child end end
 end
-assert(hasText("目标生命 72%    饥饿 33%    理智 51%"))
+local cells=currentCard().cells
+assert(#cells==3 and cells[1].value.str=="72%" and cells[2].value.str=="33%" and cells[3].value.str=="51%")
+assert(not cells[1].icon.clickable and not cells[1].value.clickable)
+local function sample(hp)
+    now=now+1.1
+    stats.inst.refresh()
+    handlers.vitals("B",sent[4],hp,10,0)
+end
+sample(30)
+assert(cells[1].value.str=="! 30%" and cells[1].value.colour[2]<.5 and cells[2].value.str=="10%")
+sample(31)
+assert(cells[1].value.str=="31%" and cells[1].value.colour[2]>.9)
+sample(-1)
+assert(cells[1].value.str=="—")
+print("PASS native icon slots, non-colour warning, recovery and missing health")
 PSSView.state("two",true,true,"C","","","health")
 handlers.vitals("B",firstSeq,72,33,51)
-assert(not hasText("目标生命 72%"))
+cells=currentCard().cells
+assert(#cells==1 and cells[1].value.hidden and cells[1].icon.x==-31)
 handlers.vitals("C",sent[4],47,88,99)
-assert(hasText("目标生命 47%"))
+assert(cells[1].value.str=="47%" and not cells[1].value.hidden)
 sent=nil
 blocked=true now=now+3 stats.inst.refresh()
 assert(not sent)
 blocked=false stats.inst.refresh()
-assert(hasText("目标状态暂不可用") and sent[2]=="vitals")
+assert(currentCard().str=="暂无数据" and cells[1].icon.hidden and cells[1].value.hidden and sent[2]=="vitals")
 find(stats,"电影模式").click()
 sent=nil now=now+4 stats.inst.refresh()
 assert(not sent and not find(stats,"目标状态"))
@@ -469,6 +485,22 @@ PSSView.state("")
 handlers.vitals("C",firstSeq,99,99,99)
 assert(not sent)
 print("PASS opt-in target stats, stale reply isolation, expiry, movie and free-camera silence")
+
+PSSView.state("one",true,true,"E","","","health")
+stats=newroot.children[#newroot.children]
+find(stats,"目标状态").click()
+local pending=sent[4]
+handlers.vitals("E",pending,25)
+assert(currentCard().cells[1].value.str=="! 25%")
+PSSView.state("one",true,true,"E","","","off")
+sent=nil
+handlers.vitals("E",pending,25)
+now=now+3 stats.inst.refresh()
+assert(not currentCard() and not find(stats,"目标状态") and not sent)
+PSSView.state("one",true,true,"E","","","full")
+assert(find(stats,"目标状态") and not currentCard())
+PSSView.state("")
+print("PASS revoking visible target stats clears the warning and requires a fresh opt-in")
 
 -- Docking is local. A late disk read cannot undo a more recent drag.
 local saved,loadDock,down=nil,nil,false
