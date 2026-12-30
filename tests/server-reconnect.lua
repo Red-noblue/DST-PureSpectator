@@ -47,3 +47,36 @@ request(p,"free")
 p.events.onremove(p)
 assert(not p.update,"direct removal left timer active")
 print("PASS direct removal retires timer without a despawn event")
+
+-- A temporary grant belongs to the old entity. A persistent grant survives
+-- reload of this shard only.
+local init
+function AddPrefabPostInit(name,fn) assert(name=="world") init=fn end
+dofile("server/policy.lua")
+local policy=PSSPolicy
+local world={ismastersim=true}
+init(world)
+policy.rules.access="grant"
+TheNet={GetClientTableForUser=function(_,id) return {admin=id=="operator"} end}
+local admin=player("operator",0)
+local function reload()
+    local data={}
+    world:OnSave(data)
+    world={ismastersim=true}
+    init(world)
+    world:OnLoad(data)
+end
+for _,kind in ipairs({"temp","long"}) do
+    local first=player("same",20)
+    assert(policy.change(admin,first,kind) and policy.can(first))
+    reload()
+    local again=player("same",20)
+    assert(policy.can(again)==(kind=="long"))
+    assert(policy.grant(again)==(kind=="long" and "long" or "none"))
+    if kind=="long" then
+        assert(policy.change(admin,again,"revoke"))
+        reload()
+        assert(not policy.can(player("same",20)))
+    end
+end
+print("PASS shard save retains persistent grants only and respects later revocation")
