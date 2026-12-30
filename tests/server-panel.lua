@@ -8,7 +8,8 @@ function AddUserCommand(name,def) commands[name]=def end
 local sent,reads=nil,0
 function SendModRPCToServer(...) sent={...} if sent[2]=="read" then reads=reads+1 end end
 function GetModRPC(_,name) return name end
-function GetTime() return 10 end
+local now,clockReads=10,0
+function GetTime() clockReads=clockReads+1 return now end
 json={decode=function(t) return t end}
 local function noop() end
 local function yes() return true end
@@ -130,8 +131,51 @@ find(current,"长期授权").click()
 current.accept()
 assert(sent[2]=="long" and sent[3]=="one" and sent[4]==3)
 print("PASS permission confirmation, cancelled edits and selecting a different recipient")
+-- Opening a tab later must include the time since the snapshot arrived.
+now=17
 find(current,"观战管理").click()
 current:OnUpdate(.1)
+assert(current.clocks[1].text.str=="00:29",current.clocks[1].text.str)
+now=19
+find(current,"权限管理").click()
+find(current,"观战管理").click()
+current:OnUpdate(.1)
+assert(current.clocks[1].text.str=="00:31")
+local page={rank=2,can=true,version=3,rules=PSSPolicy.rules,rows={}}
+for i=1,6 do
+    page.rows[i]={id="viewer"..i,serial=100+i,rank=0,free=true,elapsed=58}
+end
+handlers.panel(page)
+assert(#current.clocks==5)
+local extra=current.clocks[2]
+clockReads=0
+now=20
+current:OnUpdate(.1)
+assert(clockReads==1 and extra.text.str=="00:59")
+extra.text.SetString=function() error("redundant subsecond repaint") end
+now=20.9
+current:OnUpdate(.1)
+extra.text.SetString=W.SetString
+now=21
+current:OnUpdate(.1)
+assert(extra.text.str=="01:00" and current.clocks[1].text.str=="01:00")
+find(current,">").click()
+current:OnUpdate(.1)
+assert(#current.clocks==1 and current.clocks[1].text.str=="01:00")
+find(current,"<").click()
+current:OnUpdate(.1)
+assert(#current.clocks==5 and current.clocks[1].text.str=="01:00")
+local hidden=current
+current=hud
+clockReads=0
+now=24
+hidden:OnUpdate(.1)
+assert(clockReads==0)
+current=hidden
+current:OnUpdate(.1)
+assert(current.clocks[1].text.str=="01:03")
+handlers.panel(admin)
+print("PASS spectator duration survives delayed tab opening and redraw, one clock per frame")
 find(current,"结束观战").click()
 current.accept()
 assert(sent[2]=="stop" and sent[4]==88)

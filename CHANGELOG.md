@@ -2,6 +2,8 @@
 
 ## 0.7.1-dev · Unreleased · 开发中
 
+- Keep session durations running across tab switches and pagination. 观战管理计时从收到名单起算，延迟打开、翻页和弹窗返回后都补上经过的时间。
+- Sample the game clock once per panel request and once per visible timer frame. 管理面板的计时项共用时间采样，同一秒内无需重复更新文本。
 - Clear lingering ActionQueue RB3 highlights on confirmed spectating even after its selection thread ends. 确认观战后清除 ActionQueue RB3 遗留的物品高亮，覆盖框选线程已结束的情况。
 - Skip departed players when resolving targets and panel entries. 同账号重新加入后，已离场的旧角色不再遮挡新角色。
 - Preserve the return point when observation ends inside a save hook. 保存途中结束观战仍写入归位坐标。

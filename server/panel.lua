@@ -104,17 +104,19 @@ function Panel:OnControl(control,down)
 end
 function Panel:OnUpdate(dt)
     self.refresh=self.refresh-dt
-    if self.refresh<=0 and G.TheFrontEnd:GetActiveScreen()==self then
+    local timed=self.clocks and self.clocks[1]
+    if (timed or self.refresh<=0) and G.TheFrontEnd:GetActiveScreen()~=self then return true end
+    if self.refresh<=0 then
         self.refresh=2
         send("panel","read",not self.saving and self.data and self.data.receipt or "")
     end
-    if self.clocks then
+    if timed then
+        local seconds=G.math.floor(G.GetTime()-self.clockBase)
+        if self.clockSecond==seconds then return true end
+        self.clockSecond=seconds
         for _,c in G.ipairs(self.clocks) do
-            local t=G.math.floor(G.GetTime()-c.start)
-            if t~=c.last then
-                c.last=t
-                c.text:SetString(G.string.format("%02d:%02d",G.math.floor(t/60),t%60))
-            end
+            local t=c.elapsed+seconds
+            c.text:SetString(G.string.format("%02d:%02d",G.math.floor(t/60),t%60))
         end
     end
     return true
@@ -122,6 +124,8 @@ end
 function Panel:Receive(data)
     local old=self.data
     local changed=not PSSPolicy.samePanel(old,data)
+    -- A tab can open seconds after the reply, or be rebuilt without a new RPC.
+    self.receivedAt=G.GetTime()
     self.data=data
     if not changed and not self.saving then return end
     if self.saving or data.rank<2 then self.draft=nil end
@@ -180,6 +184,8 @@ function Panel:Personal()
     if d.active then button(b,"退出观战",125,-188,210,function() self:Act("exit") end) end
 end
 function Panel:Sessions()
+    self.clockBase=self.receivedAt
+    self.clockSecond=nil
     local list={}
     for _,r in G.ipairs(self.data.rows) do if r.serial then list[#list+1]=r end end
     local b=self.body
@@ -192,7 +198,7 @@ function Panel:Sessions()
         badge(b,r.id,-361,y,.65)
         label(b,name(r.id),-233,y,23,180)
         label(b,r.free and "自由移动" or "跟随 "..name(r.target),-25,y,23,210)
-        self.clocks[#self.clocks+1]={start=G.GetTime()-r.elapsed,text=label(b,"",152,y,22)}
+        self.clocks[#self.clocks+1]={elapsed=r.elapsed,text=label(b,"",152,y,22)}
         if self.data.rank>r.rank then
             button(b,"结束观战",300,y,158,function()
                 ask("结束观战",name(r.id).." 将返回原位，保留观战权限。",function()
