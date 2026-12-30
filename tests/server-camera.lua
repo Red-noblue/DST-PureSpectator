@@ -308,6 +308,46 @@ rpc("","")
 assert(not tick and not fp.current_focus,"empty target ID must not swallow exit")
 print("PASS explicit exit after the target loses its user ID")
 
+-- The network object may still be valid while its player identity changes.
+replacement.userid="b"
+rpc("b","") tick()
+local before=snaps
+local oldOffset=TheCamera.targetoffset
+replacement.userid="new"
+x=x+200
+update(active)
+assert(snaps==before and TheCamera.targetoffset==oldOffset,"camera followed a recycled identity")
+tick()
+rpc("new","") tick()
+assert(snaps==before+1 and active.redirecttarget==replacement)
+rpc("","")
+print("PASS recycled target cannot redirect the camera before explicit selection")
+
+replacement.userid="b"
+local reads=0
+local previous=replacement.Transform
+replacement.Transform={GetWorldPosition=function() reads=reads+1 return x,0,0 end}
+rpc("b","") tick()
+reads=0
+for i=1,600 do
+    x=x+math.sin(i*.1)*.2
+    update(active)
+end
+-- One read by the native base fixture and one shared by our two calculations.
+assert(reads==1200,"duplicate coordinate reads: "..reads)
+local wrapped=active.offset
+local wrappedCalls=0
+active.offset=function(...)
+    assert(select("#",...)==2)
+    wrappedCalls=wrappedCalls+1
+    return wrapped(...)
+end
+update(active)
+assert(wrappedCalls==1)
+rpc("","")
+replacement.Transform=previous
+print("PASS 600 moving camera frames share only the current frame sample")
+
 local missingId,missingStamp
 function SendModRPCToServer(_,op,id,stamp)
     assert(op=="missing")

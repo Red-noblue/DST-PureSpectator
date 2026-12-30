@@ -2,6 +2,7 @@
 
 ## 0.7.1-dev · Unreleased · 开发中
 
+- Freeze tracking on identity mismatch and reuse the target position within a camera frame. 目标身份变化时停止旧镜头更新，同帧复用坐标并保留其他模组的偏移回调契约。
 - Read the hull centre once per direct boat tracking update. 直接跟船时每次更新只读取一次船心坐标，仍会重新检查相邻船只和禁区。
 - Keep session durations running across tab switches and pagination. 观战管理计时从收到名单起算，延迟打开、翻页和弹窗返回后都补上经过的时间。
 - Sample the game clock once per panel request and once per visible timer frame. 管理面板的计时项共用时间采样，同一秒内无需重复更新文本。

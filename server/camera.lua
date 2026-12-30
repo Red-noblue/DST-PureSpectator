@@ -30,8 +30,11 @@ end
 -- linear pan in the third stage, without changing global camera gains.
 local function followOffset(v)
     local ax,az,bx,bz
-    return function(dt,params)
-        local x,_,z=v.Transform:GetWorldPosition()
+    return function(dt,params,x,z)
+        if x==nil or z==nil then
+            local y
+            x,y,z=v.Transform:GetWorldPosition()
+        end
         local cam=G.TheCamera
         local pos=cam.currentpos
         local gain=cam.pangain
@@ -66,20 +69,28 @@ end
 
 -- FocalPoint calls this only for the winning source. Snap reads the
 -- installed offset immediately, so it must happen after SetOffset.
+local trackedId
 local function track(f,v,free)
+    -- A valid network entity can lose or change its userid between ticks.
+    local identity=not free and v.userid or nil
+    trackedId=identity
     local lastX,lastZ,leadX,leadZ=nil,nil,0,0
     local updater={}
+    local offset=followOffset(v)
     function updater.UpdateFn(dt,params,parent,distSq)
         local cam=G.TheCamera
         if owner~=G.ThePlayer or focus~=f or target~=v or f.current_focus~=params
-            or cam.target~=G.TheFocalPoint or not v:IsValid() then return end
+            or cam.target~=G.TheFocalPoint or not v:IsValid() or (identity and v.userid~=identity) then return end
         local x,_,z=v.Transform:GetWorldPosition()
         local dx,dz=x-(lastX or x),z-(lastZ or z)
         local dist2=dx*dx+dz*dz
         local snap=not lastX or dist2>(G.PLAYER_CAMERA_SEE_DISTANCE_SQ or 1600)
         lastX,lastZ=x,z
         local base=G.FocalPoint_CalcBaseOffset(dt,params,parent,distSq)
-        local off=params.offset(dt,params)
+        -- Preserve the two-argument contract for offsets wrapped by other mods.
+        local off
+        if params.offset==offset then off=offset(dt,params,x,z)
+        else off=params.offset(dt,params) end
         if free then
             -- Predict only confirmed movement, at most half a world unit.
             -- Decay while stationary, including blocked server moves.
@@ -98,13 +109,14 @@ local function track(f,v,free)
     end
     -- Keep the native source alive during replication gaps. The native base
     -- offset follows redirecttarget, while the updater checks its validity.
-    f:StartFocusSource(owner,ns,owner,G.math.huge,G.math.huge,1,updater,followOffset(v),v)
+    f:StartFocusSource(owner,ns,owner,G.math.huge,G.math.huge,1,updater,offset,v)
 end
 
 -- The native stop resets the entire camera when removing its winning
 -- source. Our updater only owns the offset. Relinquish that one source
 -- before unregistering it, leaving zoom, pitch and other sources alone.
 local function release()
+    trackedId=nil
     if not focus or not focus.inst:IsValid() then return end
     local current=focus.current_focus
     local cam=G.TheCamera
@@ -237,7 +249,7 @@ AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump,stamp,slots,creature
     local free = G.string.sub(id,1,1)=="@"
     updateBar(id,roam,jump,stamp,slots,creature)
     if msg~="" and G.ChatHistory then G.ChatHistory:OnSystemMessage("[观战] "..msg) end
-    if id~="" and not free and owner and owner==G.ThePlayer and target and target.userid==id and target:IsValid()
+    if id~="" and not free and owner and owner==G.ThePlayer and target and trackedId==id and target.userid==id and target:IsValid()
         and focus and focus.inst:IsValid() and cameraRoam==roam then return end
     reset(true)
     if id == "" or not G.ThePlayer then return end
