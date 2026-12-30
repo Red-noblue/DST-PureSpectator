@@ -29,7 +29,7 @@ end
 -- Two low-pass stages soften packet steps. Account for FollowCamera's own
 -- linear pan in the third stage, without changing global camera gains.
 local function followOffset(v)
-    local ax,az,bx,bz
+    local ax,az,bx,bz,lastDt,alpha
     return function(dt,params,x,z)
         if x==nil or z==nil then
             local y
@@ -48,7 +48,10 @@ local function followOffset(v)
             bx,bz=ax,az
             dx,dz=ax-x,az-z
         elseif dt>0 then
-            local a=1-G.math.exp(-dt/.066)
+            if dt~=lastDt then
+                lastDt,alpha=dt,1-G.math.exp(-dt/.066)
+            end
+            local a=alpha
             ax,az=ax+(x-ax)*a,az+(z-az)*a
             bx,bz=bx+(ax-bx)*a,bz+(az-bz)*a
             dx,dz=bx-x,bz-z
@@ -69,7 +72,7 @@ end
 
 -- FocalPoint calls this only for the winning source. Snap reads the
 -- installed offset immediately, so it must happen after SetOffset.
-local trackedId
+local trackedId,allowLead
 local function track(f,v,free)
     -- A valid network entity can lose or change its userid between ticks.
     local identity=not free and v.userid or nil
@@ -94,7 +97,7 @@ local function track(f,v,free)
         if free then
             -- Predict only confirmed movement, at most half a world unit.
             -- Decay while stationary, including blocked server moves.
-            if snap or dt>=.2 or dist2>4 then
+            if not allowLead or snap or dt>=.2 or dist2>4 then
                 leadX,leadZ=0,0
             elseif dt>0 then
                 local decay=G.math.exp(-dt/.05)
@@ -104,8 +107,10 @@ local function track(f,v,free)
             end
             off.x,off.z=off.x+leadX,off.z+leadZ
         end
+        -- A third-party offset or camera callback can end the session mid-frame.
+        if focus~=f or target~=v or f.current_focus~=params or cam~=G.TheCamera then return end
         cam:SetOffset(base+off)
-        if snap then cam:Snap() end
+        if snap and focus==f and f.current_focus==params and cam==G.TheCamera then cam:Snap() end
     end
     -- Keep the native source alive during replication gaps. The native base
     -- offset follows redirecttarget, while the updater checks its validity.
@@ -116,7 +121,7 @@ end
 -- source. Our updater only owns the offset. Relinquish that one source
 -- before unregistering it, leaving zoom, pitch and other sources alone.
 local function release()
-    trackedId=nil
+    trackedId,allowLead=nil,nil
     if not focus or not focus.inst:IsValid() then return end
     local current=focus.current_focus
     local cam=G.TheCamera
@@ -290,6 +295,11 @@ AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump,stamp,slots,creature
             focus,target=nil,nil
         end
         if free then
+            -- Only read the native preference on the control tick. Never change
+            -- the profile or switch the character's movement predictor.
+            local profile=G.Profile
+            allowLead=not (profile and profile.GetMovementPredictionEnabled)
+                or profile:GetMovementPredictionEnabled()~=false
             missingSince=nil
             if owner.Transform and (focus~=f or target~=owner) then
                 focus,target=f,owner

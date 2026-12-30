@@ -222,6 +222,59 @@ rpc("","") update(active)
 assert(snaps==count)
 ThePlayer.Transform=nil
 print("PASS bounded free lead, stop, higher-priority focus and exit")
+-- The profile belongs to the player, including changes during a session.
+do
+    local enabled=false
+    Profile.GetMovementPredictionEnabled=function() return enabled end
+    Profile.SetMovementPredictionEnabled=error
+    ThePlayer.EnableMovementPrediction=error
+    ThePlayer.Transform=b.Transform
+    local gain=TheCamera.pangain
+    for _,pref in ipairs({false,true,false}) do
+        enabled=pref
+        x=0
+        rpc("@","",true,true) tick()
+        local stale=active
+        x=.25
+        update(active)
+        local native=active.offset
+        -- A neutral wrapper isolates the free-camera lead from the low-pass filter.
+        active.offset=function() return Vector3(0,1.5,0) end
+        x=.5
+        update(active)
+        assert((TheCamera.targetoffset.x>x)==pref,"unexpected free lead")
+        enabled=not pref
+        tick()
+        update(active)
+        if not enabled then assert(TheCamera.targetoffset.x==x,"lead survived opt-out") end
+        active.offset=native
+        rpc("","")
+        local after=TheCamera.targetoffset
+        x=500
+        update(stale)
+        assert(not tick and not fp.current_focus and TheCamera.targetoffset==after)
+        assert(TheCamera.pangain==gain and enabled~=pref)
+    end
+    Profile.GetMovementPredictionEnabled=nil
+    Profile.SetMovementPredictionEnabled=nil
+    ThePlayer.EnableMovementPrediction=nil
+    ThePlayer.Transform=nil
+end
+print("PASS free lead respects prediction opt-out and preserves mid-session changes")
+do
+    rpc("b","") tick()
+    local before=snaps
+    local normal=Vector3(0,1.5,0)
+    active.offset=function()
+        rpc("","")
+        TheCamera.targetoffset=normal
+        return Vector3(100,1.5,0)
+    end
+    x=x+200
+    update(active)
+    assert(not tick and TheCamera.targetoffset==normal and snaps==before,"late write after exit")
+end
+print("PASS exit inside another camera offset callback prevents late write and snap")
 -- Losing the entity must not switch to another user in the roster.
 AllPlayers={b}
 rpc("b","") tick()
@@ -353,6 +406,8 @@ print("PASS recycled target cannot redirect the camera before explicit selection
 
 replacement.userid="b"
 local reads=0
+local exp,calls=math.exp,0
+math.exp=function(v) calls=calls+1 return exp(v) end
 local previous=replacement.Transform
 replacement.Transform={GetWorldPosition=function() reads=reads+1 return x,0,0 end}
 rpc("b","") tick()
@@ -363,6 +418,11 @@ for i=1,600 do
 end
 -- One read by the native base fixture and one shared by our two calculations.
 assert(reads==1200,"duplicate coordinate reads: "..reads)
+assert(calls==1,"fixed frame step should reuse the coefficient")
+active.updater.UpdateFn(1/30,active,ThePlayer,0)
+assert(calls==2,"frame step change must refresh the coefficient")
+math.exp=exp
+print("PASS fixed-step coefficient reuse and refresh on frame interval change")
 local wrapped=active.offset
 local wrappedCalls=0
 active.offset=function(...)

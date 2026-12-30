@@ -2,6 +2,7 @@
 
 ## 0.7.1-dev · Unreleased · 开发中
 
+- Respect the native prediction setting for free-camera lead. Discard stale camera writes on exit. 自由观战时尊重原生延迟补偿偏好，退出后丢弃本帧尚未完成的观战镜头写入。
 - Freeze tracking on identity mismatch and reuse the target position within a camera frame. 目标身份变化时停止旧镜头更新，同帧复用坐标并保留其他模组的偏移回调契约。
 - Read the hull centre once per direct boat tracking update. 直接跟船时每次更新只读取一次船心坐标，仍会重新检查相邻船只和禁区。
 - Keep session durations running across tab switches and pagination. 观战管理计时从收到名单起算，延迟打开、翻页和弹窗返回后都补上经过的时间。
