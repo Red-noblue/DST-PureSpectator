@@ -17,8 +17,13 @@ local function notice(p,msg)
     SendModRPCToClient(GetClientModRPC(ns,"notice"),p.userid,msg)
 end
 
+local function connected(p)
+    return p and p:IsValid() and not p._despawning and not p._pss_departed
+        and p.userid and p.userid ~= ""
+end
+
 local function alive(p)
-    return p and p:IsValid() and not p._despawning and p.userid and p.userid ~= ""
+    return connected(p)
         and p.components.health and not G.IsEntityDeadOrGhost(p)
 end
 
@@ -124,7 +129,7 @@ local function inTransit(sg)
 end
 
 local function targetPoint(p,following)
-    if alive(p) and not p._pss_departed and not sessions[p] and not p:HasTag("pss_watching")
+    if alive(p) and not sessions[p] and not p:HasTag("pss_watching")
         and (p.entity:IsVisible() or (following and inTransit(p.sg))) then
         return position(p)
     end
@@ -630,7 +635,7 @@ end
 local function find(id)
     if G.type(id)~="string" or id=="" then return end
     for _,p in G.ipairs(G.AllPlayers) do
-        if p.userid==id and p:IsValid() and not p._despawning then return p end
+        if p.userid==id and connected(p) then return p end
     end
 end
 
@@ -769,8 +774,10 @@ AddPlayerPostInit(function(p)
     -- Serialize the return point even for snapshots taken during a session.
     local save = p.GetSaveRecord
     p.GetSaveRecord = function(inst,...)
-        local record,refs = save(inst,...)
+        -- A component save hook may end observation after coordinates were captured.
         local s = sessions[inst]
+        local record,refs = save(inst,...)
+        s = s or sessions[inst]
         if s then
             record.x,record.y,record.z = returnPoint(s)
             record.puid,record.rx,record.ry,record.rz = nil,nil,nil,nil
@@ -794,7 +801,14 @@ AddPlayerPostInit(function(p)
     end)
     p:ListenForEvent("death",died)
     p:ListenForEvent("ms_becameghost",died)
-    p:ListenForEvent("onremove",function(inst) sessions[inst] = nil policy.forget(inst) end)
+    p:ListenForEvent("onremove",function(inst)
+        -- Removal can bypass OnDespawn. Do not touch components during teardown.
+        inst._pss_departed=true
+        local s=sessions[inst]
+        sessions[inst]=nil
+        policy.forget(inst)
+        if s and s.task then G.pcall(s.task.Cancel,s.task) end
+    end)
 end)
 
 local receipt=0
@@ -803,7 +817,7 @@ local function snapshot(p,ack)
     local data = {rank=level, version=policy.version(), rules=rules, rows={},
         can=policy.can(p), cave=G.TheWorld:HasTag("cave"), active=sessions[p]~=nil}
     for _,v in G.ipairs(G.AllPlayers) do
-        if v.userid and v.userid~="" and v:IsValid() and not v._despawning then
+        if connected(v) then
             local row = {id=v.userid,available=v~=p and eligible(v) or false}
             if level>0 then
                 row.rank,row.grant = policy.rank(v),policy.grant(v)
@@ -842,7 +856,7 @@ local function roleChange(actor,p,op)
 end
 
 AddModRPCHandler(ns,"panel",function(p,op,id,version)
-    if not p or not p.userid or p._despawning then return end
+    if not connected(p) then return end
     local now=G.GetTime()
     if op=="close" then
         if p._pss_panel and id==p._pss_panel.data.receipt then p._pss_panel=nil end
@@ -884,9 +898,9 @@ for _,entry in G.ipairs({{"oballow","授予观战 / Grant","temp"},{"obdeny","�
         confirm=true,slash=true,vote=false,cantargetadmin=false,cantargetself=false,
         params={"user"},hasaccessfn=function() return rules.access=="grant" end,
         serverfn=function(params,caller)
-            if not caller or policy.rank(caller)~=2 then return end
+            if not connected(caller) or policy.rank(caller)~=2 then return end
             local p=G.UserToPlayer(params.user)
-            if not p or p._despawning or not p:IsValid() then return end
+            if not connected(p) then return end
             if p and op=="temp" and policy.grant(p)=="long" then return end
             roleChange(caller,p,op)
         end,

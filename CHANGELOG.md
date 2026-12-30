@@ -1,5 +1,11 @@
 # Changelog · 更新记录
 
+## 0.7.1-dev · Unreleased · 开发中
+
+- Skip departed players when resolving targets and panel entries. 同账号重新加入后，已离场的旧角色不再遮挡新角色。
+- Preserve the return point when observation ends inside a save hook. 保存途中结束观战仍写入归位坐标。
+- Cancel the follow timer on direct entity removal. 角色被直接移除时主动取消跟随任务。
+
 ## 0.7.0-rc1 · Workshop Beta · 工坊公开测试版
 
 - [Installation, controls and rollback · 安装、操作和回退](docs/rc1-070.md)

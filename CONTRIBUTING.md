@@ -24,6 +24,7 @@ lua5.1 tests/nearby-focus.lua
 lua5.1 tests/bookmark.lua
 lua5.1 tests/server-domain.lua
 lua5.1 tests/server-cleanup.lua
+lua5.1 tests/server-reconnect.lua
 ```
 
 Windows users can use Lua 5.1's lua.exe and check each file separately with luac.exe. No Steam account is needed for these tests.

@@ -33,7 +33,11 @@ local function player(id,x)
         entity={IsVisible=yes,GetParent=no},ClearBufferedAction=noop,
         HasTag=function(s,k) return s[k] end,AddTag=function(s,k) s[k]=true end,
         RemoveTag=function(s,k) s[k]=nil end,events={},ListenForEvent=function(s,k,f) s.events[k]=f end,
-        OnDespawn=noop,Hide=noop,Show=noop,GetSaveRecord=function(s) return {x=s.x,puid=1},"refs" end}
+        OnDespawn=noop,Hide=noop,Show=noop,GetSaveRecord=function(s,hook)
+            local record={x=s.x,puid=1}
+            if type(hook)=="function" then hook() end
+            return record,"refs"
+        end}
     p.Transform={GetWorldPosition=function() return p.x,0,0 end}
     p.Physics={Teleport=function(_,v) p.x=v p.warps=(p.warps or 0)+1 end,Stop=noop,SetActive=noop}
     p.components={health={IsInvincible=function(s) return s.invincible end,SetInvincible=function(s,v) s.invincible=v end},
