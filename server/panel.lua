@@ -43,6 +43,7 @@ if G.TheNet:IsDedicated() then return end
 
 local Widget = G.require("widgets/widget")
 local Screen = G.require("widgets/screen")
+local Image = G.require("widgets/image")
 local Text = G.require("widgets/text")
 local Badge = G.require("widgets/playerbadge")
 local T = G.require("widgets/redux/templates")
@@ -561,14 +562,28 @@ local function drawBar()
             drawBar()
         end}
         if expanded and not choices then
-            card=label(bar,"正在读取目标状态…",0,-84,23,540,gold)
+            -- Keep the target readout under the name, between the actions.
+            local shade=add(bar,Image("images/global.xml","square.tex"),0,-42)
+            shade:SetSize(330,34)
+            shade:SetTint(.06,.04,.02,.84)
+            shade:SetClickable(false)
+            card=label(bar,"正在读取目标状态…",0,-42,24,322,{1,.94,.78,1})
             if card.SetClickable then card:SetClickable(false) end
             expires=G.GetTime()+2
             refreshCard()
         end
     end
     actions[#actions+1]={"退出观战",function() act("exit") end}
-    for i,a in G.ipairs(actions) do button(bar,a[1],(i-(#actions+1)/2)*143,-42,138,a[2],38) end
+    for i,a in G.ipairs(actions) do
+        local x,width=(i-(#actions+1)/2)*143,138
+        if card then
+            -- Keep collapse and exit together even if roam or picking is off.
+            local left=#actions-2
+            x=i<=left and -222-(left-i)*108 or 222+(i-left-1)*108
+            width=104
+        end
+        button(bar,a[1],x,-42,width,a[2],38)
+    end
 end
 setLayout=function(value)
     if not active or active~=G.ThePlayer then return end

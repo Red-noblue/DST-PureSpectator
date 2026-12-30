@@ -28,6 +28,9 @@ local W=Class({},function(self)
 end)
 function W:AddChild(v) self.children[#self.children+1]=v v.parent=self return v end
 function W:SetPosition(x,y) self.x,self.y=x,y end
+function W:SetSize(w,h) self.width,self.height=w,h end
+function W:SetTint(...) self.tint={...} end
+function W:SetClickable(value) self.clickable=value end
 function W:SetString(s) self.str=s end
 function W:SetOnDown(f) self.down=f end
 function W:Hide() self.hidden=true end
@@ -56,7 +59,7 @@ local function find(w,str)
     end
 end
 package.loaded["widgets/redux/templates"]={ScreenRoot=W,CurlyWindow=function(x,y) assert(x==940*(5/6) and y==425) return W() end,BackgroundTint=W,StandardButton=button}
-for _,s in ipairs({"widget","screen","text","playerbadge"}) do package.loaded["widgets/"..s]=W end
+for _,s in ipairs({"widget","screen","text","playerbadge","image"}) do package.loaded["widgets/"..s]=W end
 package.loaded["screens/redux/popupdialog"]=function(_,_,buttons) return {accept=buttons[1].cb,cancel=buttons[2].cb} end
 local hud={HasInputFocus=noop,controls={top_root=W()}}
 ThePlayer={HUD=hud,IsValid=function() return true end,userid="self",DoTaskInTime=function(_,_,fn) fn() end}
@@ -431,6 +434,15 @@ stats.inst.refresh()
 assert(not sent)
 find(stats,"目标状态").click()
 assert(sent[2]=="vitals" and sent[3]=="B")
+local shade
+for _,v in ipairs(stats.children) do
+    if v.tint then shade=v end
+    assert(v.y>=-42)
+    if v.y==-42 and v.text then assert(math.abs(v.x)>=222) end
+end
+assert(shade and shade.width==330 and shade.clickable==false and shade.tint[4]<1)
+assert(find(stats,"退出观战").x==330 and find(stats,"收起状态").x==222)
+print("PASS two-row target readout with non-interactive shade and clear action lanes")
 local firstSeq=sent[4]
 handlers.vitals("B",firstSeq,72,33,51)
 local function hasText(s)
