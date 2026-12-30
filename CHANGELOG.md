@@ -2,6 +2,7 @@
 
 ## 0.7.1-dev · Unreleased · 开发中
 
+- Read the hull centre once per direct boat tracking update. 直接跟船时每次更新只读取一次船心坐标，仍会重新检查相邻船只和禁区。
 - Keep session durations running across tab switches and pagination. 观战管理计时从收到名单起算，延迟打开、翻页和弹窗返回后都补上经过的时间。
 - Sample the game clock once per panel request and once per visible timer frame. 管理面板的计时项共用时间采样，同一秒内无需重复更新文本。
 - Clear lingering ActionQueue RB3 highlights on confirmed spectating even after its selection thread ends. 确认观战后清除 ActionQueue RB3 遗留的物品高亮，覆盖框选线程已结束的情况。

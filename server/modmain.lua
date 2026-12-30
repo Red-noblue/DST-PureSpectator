@@ -102,6 +102,18 @@ local function guarded(x,z,px,pz,observer)
     return ox,oz
 end
 
+-- Reuse only the centre sampled in this call. A moving hull or another
+-- boat can invalidate any candidate on the next tick.
+local function offDeck(boat,bx,bz)
+    local platform = boat.components.walkableplatform
+    local radius = (platform and platform.platform_radius or 4) + 2
+    for i=0,7 do
+        local angle = i * G.math.pi / 4
+        local px,pz = bx+radius*G.math.cos(angle),bz+radius*G.math.sin(angle)
+        if safePoint(px,pz) then return px,pz end
+    end
+end
+
 local function position(t)
     local x,_,z = t.Transform:GetWorldPosition()
     if not allowed(x,z) then return end
@@ -110,13 +122,7 @@ local function position(t)
     if not boat then return x,z end
     -- Keep the network origin off the passenger list. Camera stays on target.
     local bx,_,bz = boat.Transform:GetWorldPosition()
-    local platform = boat.components.walkableplatform
-    local radius = (platform and platform.platform_radius or 4) + 2
-    for i=0,7 do
-        local angle = i * G.math.pi / 4
-        local px,pz = bx+radius*G.math.cos(angle),bz+radius*G.math.sin(angle)
-        if allowed(px,pz) and not m:GetPlatformAtPoint(px,pz) then return px,pz end
-    end
+    return offDeck(boat,bx,bz)
 end
 
 local function inTransit(sg)
@@ -424,7 +430,8 @@ local function creaturePoint(p,v)
         if not rules.ocean or not v.components.walkableplatform or not v.components.hullhealth
             or not map:IsOceanAtPoint(x,0,z,true) or map:GetPlatformAtPoint(x,z)~=v
             or conflict(nearby(x,z),x,z,p) then return end
-        local bx,bz=position(v)
+        if not allowed(x,z) then return end
+        local bx,bz=offDeck(v,x,z)
         if bx and not conflict(nearby(bx,bz),bx,bz,p) then return bx,bz,x,z end
         return
     end

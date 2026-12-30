@@ -29,6 +29,7 @@ jobs:
       - run: lua5.1 tests/server-reconnect.lua
       - run: lua5.1 tests/server-marks.lua
       - run: lua5.1 tests/server-creature.lua
+      - run: lua5.1 tests/server-transitions.lua
       - run: lua5.1 tests/soak-run.lua boat
       - run: lua5.1 tests/soak-run.lua mixed
       - name: Check the server archive
