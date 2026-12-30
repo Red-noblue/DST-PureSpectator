@@ -223,11 +223,100 @@ function Panel:Pages(list,size)
     end
     return self.offset+1,G.math.min(n,self.offset+size)
 end
+-- Client-only preferences. Keep IDs, never names or a copy of the roster.
+local favourites,recent={},{}
+local prefKey="pure_spectator_favourites_v1"
+local prefLoaded,prefPending=false,{}
+local function indexOf(ids,id)
+    for i,v in G.ipairs(ids) do if v==id then return i end end
+end
+local function remember(ids,id,limit)
+    local i=indexOf(ids,id)
+    if i then G.table.remove(ids,i) end
+    G.table.insert(ids,1,id)
+    if #ids>limit then G.table.remove(ids) end
+end
+local function setFavourite(id,enabled)
+    local i=indexOf(favourites,id)
+    if enabled then remember(favourites,id,32)
+    elseif i then G.table.remove(favourites,i) end
+end
+local function saveFavourites()
+    if G.TheSim and G.TheSim.SetPersistentString then
+        G.pcall(G.TheSim.SetPersistentString,G.TheSim,prefKey,G.table.concat(favourites,"\n"),false)
+    end
+end
+local function loadFavourites()
+    if prefLoaded then return end
+    prefLoaded=true
+    local function finish(ok,value)
+        if not prefPending then return end
+        favourites={}
+        if ok and G.type(value)=="string" and #value<=4096 then
+            for id in G.string.gmatch(value,"[^\r\n]+") do
+                if #favourites>=32 then break end
+                if #id<=96 and not indexOf(favourites,id) then favourites[#favourites+1]=id end
+            end
+        end
+        local dirty=#prefPending>0
+        for _,change in G.ipairs(prefPending) do setFavourite(change.id,change.enabled) end
+        prefPending=nil
+        if dirty then saveFavourites() end
+        if panel and panel.data and panel.page==1 then panel:Draw() end
+    end
+    if not (G.TheSim and G.TheSim.GetPersistentString and
+        G.pcall(G.TheSim.GetPersistentString,G.TheSim,prefKey,finish)) then finish(false) end
+end
+
+function Panel:Search()
+    local dialog
+    local function close() G.TheFrontEnd:PopScreen(dialog) end
+    dialog=G.require("screens/redux/inputdialog")("按玩家名称搜索",{
+        {text="搜索",cb=function()
+            local query=G.string.match(dialog:GetActualString(),"^%s*(.-)%s*$")
+            close()
+            if panel==self then
+                self.query,self.offset=query~="" and G.string.lower(query) or nil,0
+                self:Draw()
+            end
+        end},
+        {text="取消",cb=close},
+    },true,true)
+    G.TheFrontEnd:PushScreen(dialog)
+end
+
 function Panel:Personal()
     local b,d=self.body,self.data
-    local list={}
+    -- Freeze existing ranks until the panel closes. Append newcomers.
+    local byId,list,count={},{},0
     for _,r in G.ipairs(d.rows) do
-        if r.available then list[#list+1]=r end
+        if r.available then byId[r.id]=r count=count+1 end
+    end
+    local order={}
+    local function append(id)
+        local row=byId[id]
+        if not row then return end
+        byId[id]=nil
+        order[#order+1]=id
+        if not self.query or G.string.find(G.string.lower(name(id)),self.query,1,true) then
+            list[#list+1]=row
+        end
+    end
+    if self.order then
+        for _,id in G.ipairs(self.order) do append(id) end
+    else
+        for _,id in G.ipairs(favourites) do append(id) end
+        for _,id in G.ipairs(recent) do append(id) end
+    end
+    for _,r in G.ipairs(d.rows) do append(r.id) end
+    self.order=order
+    if self.query then
+        button(b,"清除搜索",274,207,144,function()
+            self.query,self.offset=nil,0
+            self:Draw()
+        end,34):SetHoverText(self.query)
+    elseif count>6 then
+        button(b,"搜索",274,207,112,function() self:Search() end,34)
     end
     local status=not d.can and "尚无观战权限" or not d.active and "未观战"
         or mode=="free" and "自由移动" or "跟随中 · "..name(target)
@@ -245,15 +334,33 @@ function Panel:Personal()
             self:Draw()
         end,36):SetHoverText("仅本次世界。Shift + ↑ 开关，← → 切人，空格恢复，F 选目标。可能与其他模组冲突。")
     end
+    local drawId=self.drawId
     local first,last=self:Pages(list,3)
-    if #list==0 then label(b,"本分片暂无可跟随的玩家",0,5,25) end
+    if #list==0 then label(b,self.query and "没有匹配的玩家" or "本分片暂无可跟随的玩家",0,5,25) end
     for i=first,last do
         local id=list[i].id
         local x=(i-(first+last)/2)*258
         badge(b,id,x,16,1.85)
         label(b,name(id),x,-58,26,218)
         if d.can then
-            button(b,"跟随",x,-106,168,function() self:Act("watch",id) end)
+            local pinned=indexOf(favourites,id)
+            local function valid()
+                return panel==self and self.page==1 and self.data.can and self.drawId==drawId
+            end
+            button(b,"跟随",x-43,-106,118,function()
+                if valid() then self:Act("watch",id) end
+            end)
+            button(b,pinned and "已收藏" or "收藏",x+65,-106,92,function()
+                if not valid() or #id>96 or G.string.find(id,"[\r\n]") then return end
+                setFavourite(id,not pinned)
+                if prefPending then
+                    prefPending[#prefPending+1]={id=id,enabled=not pinned}
+                else
+                    saveFavourites()
+                end
+                self:Draw()
+            end,42):SetHoverText(pinned and "取消本机收藏" or "下次打开时置顶，最多收藏 32 人")
+            if indexOf(recent,id) then label(b,"最近",x+87,22,20,54,gold) end
         end
     end
     local restore=d.active and active and layout~="standard"
@@ -380,6 +487,7 @@ function Panel:Settings()
 end
 local pages={Panel.Personal,Panel.Sessions,Panel.Permissions,Panel.Settings}
 function Panel:Draw()
+    self.drawId={}
     local d,b=self.data,self.body
     b:KillAllChildren()
     self.clocks={}
@@ -396,6 +504,7 @@ function Panel:Draw()
 end
 open=function()
     if not panel and G.ThePlayer and G.ThePlayer.HUD and G.TheFrontEnd:GetActiveScreen()==G.ThePlayer.HUD then
+        loadFavourites()
         panel=Panel()
         G.TheFrontEnd:PushScreen(panel)
         send("panel","read")
@@ -803,6 +912,7 @@ PSSView={state=function(id,roam,jump,stamp,marks,kind,vitals)
     active=id~="" and G.ThePlayer or nil
     mode=G.string.sub(id,1,1)=="@" and "free" or "follow"
     target=mode=="free" and G.string.sub(id,2) or id
+    if active and mode=="follow" then remember(recent,target,3) end
     allowRoam,allowJump=roam,jump
     if not active then
         cancelDrag()
@@ -814,6 +924,7 @@ PSSView={state=function(id,roam,jump,stamp,marks,kind,vitals)
 end}
 AddClassPostConstruct("screens/playerhud",function(hud)
     hud.inst:DoTaskInTime(0,function()
+        loadFavourites()
         if active and active~=G.ThePlayer then PSSView.state("") else attach() end
     end)
 end)

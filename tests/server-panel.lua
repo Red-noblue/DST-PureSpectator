@@ -609,3 +609,96 @@ dock.inst.refresh()
 assert(dock.y==-400 and saved=="bottom")
 PSSView.state("")
 print("PASS local dock toggle without dragging or a keyboard binding")
+
+-- Personal list preferences must never change the server roster or target by name.
+local prefRead,prefWrite
+TheSim.GetPersistentString=function(_,k,cb)
+    if k=="pure_spectator_favourites_v1" then prefRead=cb end
+end
+TheSim.SetPersistentString=function(_,k,v)
+    assert(k=="pure_spectator_favourites_v1")
+    prefWrite=v
+end
+local aliases={p1="Twin",p2="Twin",p7="兔子[ABC%"}
+TheNet.GetClientTableForUser=function(_,id) return {name=aliases[id] or id} end
+package.loaded["screens/redux/inputdialog"]=function(_,buttons)
+    return {accept=buttons[1].cb,cancel=buttons[2].cb,GetActualString=function(self) return self.input end}
+end
+dofile("server/panel.lua")
+local function roster(n,can)
+    local rows={}
+    for i=1,n do rows[i]={id="p"..i,available=true} end
+    return {rank=0,can=can~=false,rules=PSSPolicy.rules,version=1,rows=rows}
+end
+local function personal(n)
+    commands.obpanel.localfn()
+    handlers.panel(roster(n))
+    sent=nil
+end
+personal(6)
+assert(not find(current,"搜索"))
+local stale=find(current,"跟随")
+find(current,"收藏").click()
+assert(not sent and not prefWrite)
+prefRead(true,"p6\np6\np8")
+assert(prefWrite=="p1\np6\np8")
+stale.click()
+assert(not sent and current~=hud)
+find(current,"跟随").click()
+assert(sent[3]=="p1")
+PSSView.state("p5",true,true)
+PSSView.state("p4",true,true)
+PSSView.state("@p3",true,true)
+PSSView.state("")
+aliases.p1="Renamed"
+personal(7)
+assert(find(current,"已收藏") and find(current,"搜索"))
+find(current,"已收藏").click()
+assert(prefWrite=="p6\np8" and not sent)
+find(current,"跟随").click()
+assert(sent[3]=="p1")
+personal(7)
+find(current,"跟随").click()
+assert(sent[3]=="p6")
+personal(5)
+find(current,"跟随").click()
+assert(sent[3]=="p4")
+print("PASS local pins, late load, duplicate names, rename, recent confirmed follows and frozen order")
+personal(7)
+find(current,"搜索").click()
+current.input="  兔子[abc% "
+handlers.panel(roster(8))
+current.accept()
+assert(not sent and find(current,"清除搜索") and not find(current,">"))
+local watch=find(current,"跟随")
+handlers.panel(roster(6))
+watch.click()
+assert(not sent and not find(current,"跟随"))
+find(current,"清除搜索").click()
+assert(find(current,"跟随") and not find(current,"搜索"))
+handlers.panel(roster(7))
+find(current,"搜索").click()
+current.cancel()
+find(current,"搜索").click()
+current.input="[abc%"
+current.accept()
+find(current,"跟随").click()
+assert(sent[3]=="p7")
+personal(7)
+watch=find(current,"跟随")
+handlers.panel(roster(7,false))
+watch.click()
+assert(not sent and not find(current,"跟随") and not find(current,"收藏"))
+current:Close()
+print("PASS literal multilingual search across refresh, cancel, disconnect and permission loss")
+local stored=prefWrite
+TheSim.GetPersistentString=function(_,k,cb) cb(true,stored) end
+dofile("server/panel.lua")
+personal(7)
+assert(find(current,"已收藏"))
+find(current,"跟随").click()
+assert(sent[3]=="p6")
+personal(5)
+find(current,"跟随").click()
+assert(sent[3]=="p1")
+print("PASS persisted pins reload without carrying recent follows into the new world")
