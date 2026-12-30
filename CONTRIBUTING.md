@@ -42,3 +42,10 @@ The three soak commands above run accelerated replays. See [timing and limitatio
 Open a focused PR and state which checks you ran. For UI changes, include a screenshot with private information removed. Keep permissions and position checks on the server.
 
 每个 PR 聚焦一个改动，写明已测及未测项目。界面改动可附脱敏截图。权限及位置校验由服务端负责。
+
+
+## Dedicated server checks · 隔离专服测试
+
+The optional [Workshop compatibility probe](docs/workshop-compatibility.md) uses a disposable offline world and requires a local game installation. CI checks its Lua syntax only. Keep saves, third-party mods and raw logs out of Git.
+
+[热门模组共存测试](docs/workshop-compatibility.md)需要本地游戏和隔离离线存档。CI 只检查脚本语法。请勿提交存档、第三方模组或原始日志。
