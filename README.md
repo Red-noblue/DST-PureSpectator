@@ -6,6 +6,8 @@
 
 Watch a teammate sail, explore or fight a boss in **Don't Starve Together** while your character stays alive. Follow a player on the same shard, move freely, then return to your starting point.
 
+**Platform support** · Development and testing prioritize Windows clients. For macOS, use the Steam Workshop release. We do not maintain a separate installation workflow for local Mac development builds.
+
 **[0.7.0-rc1 Beta](https://github.com/Red-noblue/DST-PureSpectator/releases/tag/v0.7.0-rc1)** · Back up the world before upgrading. Update and restart all shards together.
 
 Open the panel with Tab or `/obpanel`. Pick a same-shard target or roam solo. Jumping in free mode keeps you in free mode. Resume follow to stay with a target. The compact HUD supports switching, collapsing and exiting.

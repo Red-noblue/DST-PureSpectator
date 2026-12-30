@@ -142,6 +142,34 @@ for _,fps in ipairs({30,60,120}) do
 end
 print("PASS native pan, bounded lag, step noise, stop, reversal and teleport")
 
+-- Vary frame time independently of server updates. No new target data
+-- during a packet gap, then catch up to the latest confirmed position.
+for _,fps in ipairs({20,30}) do
+    local cam={x=0,z=0}
+    TheCamera.currentpos,TheCamera.pangain=cam,4
+    x=0
+    rpc("b","") tick()
+    local elapsed,nextPacket,peak=0,0,0
+    local times={.65,1.35,.9,1.1}
+    for i=1,fps*6 do
+        local dt=times[(i-1)%4+1]/fps
+        if i==fps*3 then dt=.23 elseif i==fps*5 then dt=.35 end
+        elapsed=elapsed+dt
+        if elapsed>=nextPacket and (elapsed<1.5 or elapsed>=1.9) then
+            x=6*math.min(elapsed,4)
+            nextPacket=elapsed+(i%2==0 and .07 or .13)
+        end
+        local o=offset(dt,{target=b})
+        local prev=cam.x
+        cam.x=prev+(x+o.x-prev)*math.min(1,dt*TheCamera.pangain)
+        assert(cam.x>=prev-.0001 and cam.x<=x+.0001,"reverse or overshoot at "..i)
+        peak=math.max(peak,x-cam.x)
+    end
+    assert(peak<3 and math.abs(cam.x-24)<.01)
+    print("PASS irregular frames and stalled position stream",fps,peak)
+    rpc("","")
+end
+
 -- Reproduce native focus arbitration and the order SetOffset -> Snap -> pan.
 local fp=TheFocalPoint.components.focalpoint
 local snaps,active=0,nil
