@@ -70,8 +70,16 @@ local function grant(p)
     if temporary[p] == p.userid then return "temp" end
     return "none"
 end
+local function allowedForRole(p,level)
+    return rules.access=="all" or level>0 or (rules.access=="grant" and grant(p)~="none")
+end
 local function can(p)
-    return rules.access=="all" or rank(p)>0 or (rules.access=="grant" and grant(p)~="none")
+    return rules.access=="all" or allowedForRole(p,rank(p))
+end
+-- Reuse the result only inside this read. Actions always check current access.
+local function panelAccess(p)
+    local level=rank(p)
+    return level,allowedForRole(p,level)
 end
 local function change(actor,p,op)
     local a,b = rank(actor),rank(p)
@@ -133,6 +141,6 @@ local function samePanel(old,data)
     return true
 end
 
-PSSPolicy = {samePanel=samePanel,restoreDefaults=restoreDefaults,fields=fields,pack=pack,rank=rank, can=can, grant=grant, change=change, configure=configure,
+PSSPolicy = {panelAccess=panelAccess,samePanel=samePanel,restoreDefaults=restoreDefaults,fields=fields,pack=pack,rank=rank, can=can, grant=grant, change=change, configure=configure,
     rules=rules, defaults=defaults, choices=choices, version=function() return revision end,
     forget=function(p) temporary[p]=nil end}

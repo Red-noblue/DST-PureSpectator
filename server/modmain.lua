@@ -812,19 +812,19 @@ AddPlayerPostInit(function(p)
 end)
 
 local receipt=0
-local function snapshot(p,ack)
-    local level = policy.rank(p)
+local function snapshot(p,ack,now)
+    local level,can = policy.panelAccess(p)
     local data = {rank=level, version=policy.version(), rules=rules, rows={},
-        can=policy.can(p), cave=G.TheWorld:HasTag("cave"), active=sessions[p]~=nil}
+        can=can, cave=G.TheWorld:HasTag("cave"), active=sessions[p]~=nil}
     for _,v in G.ipairs(G.AllPlayers) do
         if connected(v) then
             local row = {id=v.userid,available=v~=p and eligible(v) or false}
             if level>0 then
-                row.rank,row.grant = policy.rank(v),policy.grant(v)
+                row.rank,row.grant = v==p and level or policy.rank(v),policy.grant(v)
                 local s=sessions[v]
                 if s then
                     row.serial,row.free=s.serial,s.free
-                    row.elapsed=G.math.floor(G.GetTime()-s.started)
+                    row.elapsed=G.math.floor(now-s.started)
                     row.target=s.target and s.target.userid
                 end
             end
@@ -835,7 +835,6 @@ local function snapshot(p,ack)
     -- Always rebuild visibility and permissions. Skip encoding only when this
     -- player acknowledged this very snapshot. No client can opt out of checks.
     local last=p._pss_panel
-    local now=G.GetTime()
     if last and ack==last.data.receipt and now<last.expires
         and policy.samePanel(last.data,data) then return end
     receipt=receipt+1
@@ -865,7 +864,7 @@ AddModRPCHandler(ns,"panel",function(p,op,id,version)
     if op=="read" then
         if p._pss_read and now<p._pss_read then return end
         p._pss_read=now+.2
-        return snapshot(p,id)
+        return snapshot(p,id,now)
     end
     if p._pss_edit and now<p._pss_edit then return end
     p._pss_edit=now+.2
@@ -887,7 +886,7 @@ AddModRPCHandler(ns,"panel",function(p,op,id,version)
     elseif not (version==policy.version() and roleChange(p,v,op)) then
         notice(p,"操作未生效，请核对权限、玩家和最新设置")
     end
-    snapshot(p)
+    snapshot(p,nil,now)
 end)
 
 for _,entry in G.ipairs({{"oballow","授予观战 / Grant","temp"},{"obdeny","撤销观战 / Revoke","revoke"}}) do
