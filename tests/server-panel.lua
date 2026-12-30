@@ -523,6 +523,28 @@ mouse.y=570 down=true grip.down()
 mouse.y=100 dock.inst.refresh()
 down=false dock.inst.refresh()
 assert(saved=="bottom" and dock.y==-400 and not sent)
+local edgeY,alpha=150,1
+local line={history_index=1,GetWorldPosition=function() return {y=edgeY} end,GetScale=W.GetScale}
+c.networkchatqueue={widget_rows={line},IsVisible=yes,CalculateChatAlpha=function() return alpha end}
+dock.inst.refresh()
+assert(dock.y==-366 and saved=="bottom")
+edgeY=300 dock.inst.refresh()
+assert(dock.y==-33 and saved=="bottom")
+alpha=0 dock.inst.refresh()
+assert(dock.y==-400)
+alpha=1
+for _,size in ipairs({{1280,720,.925},{1920,1080,1.2},{1024,768,1.1}}) do
+    TheSim.GetScreenSize=function() return size[1],size[2] end
+    scale=size[3] edgeY=size[2]*.20 dock.inst.refresh()
+    assert(size[2]+(dock.y-62)*scale>=edgeY+22*scale-.01)
+end
+TheSim.GetScreenSize=function() return 1000,600 end
+scale=1
+line.GetWorldPosition=function() error("stale chat row") end
+dock.inst.refresh()
+assert(dock.y==-400 and not sent)
+c.networkchatqueue=nil
+print("PASS chat clearance, dense message fallback, fade, scale and replaced chat rows")
 loadDock(true,"top")
 c.epichealthbar=W()
 dock.inst.refresh()

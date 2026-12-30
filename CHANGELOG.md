@@ -2,6 +2,7 @@
 
 ## 0.8.0-dev · Unreleased · 开发中
 
+- Keep the bottom toolbar clear of native chat messages. 底部浮条自动避让原生聊天消息，淡出后归位。
 - Use native icons and flag target health at 30% or below. 状态卡使用原生图标，目标生命不高于 30% 时显示静默提醒。
 - Drag the spectator toolbar between top and bottom docks. 标准模式下拖动「移」可上下停靠，客户端记住方向，可从个人面板恢复顶部。
 - Keep target stats on the second toolbar row with a translucent backdrop. 目标状态移至操作栏第二行，增加半透明深色底。
