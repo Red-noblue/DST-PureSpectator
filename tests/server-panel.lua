@@ -713,12 +713,11 @@ local function summaryIs(text)
     end
 end
 personal(8)
-assert(summaryIs("8 人 · 1/3"))
+assert(summaryIs("8 人 · 1/2"))
 find(current,">").click()
-find(current,">").click()
-assert(summaryIs("8 人 · 3/3"))
+assert(summaryIs("8 人 · 2/2") and not find(current,">"))
 handlers.panel(roster(6))
-assert(summaryIs("6 人 · 2/2") and not find(current,">"))
+assert(current.offset==0 and not find(current,"<") and not find(current,">"))
 handlers.panel(roster(7))
 find(current,"搜索").click()
 current.input="Twin"
@@ -730,15 +729,41 @@ find(current,"清除搜索").click()
 assert(not summaryIs("匹配 0 人") and find(current,"跟随"))
 current:Close()
 print("PASS roster count, final page clamping and empty result recovery after departures")
-personal(8)
-local portraits,names=0,0
-for _,child in ipairs(current.body.children) do
-    if child.scale==1.60 and child.y==20 then portraits=portraits+1 end
-    if child.y==-62 and child.str then names=names+1 end
+do
+    local function checkGrid(n)
+        local portraits,actions={},{}
+        for _,child in ipairs(current.body.children) do
+            if child.scale==.92 then portraits[#portraits+1]=child end
+            if child.text and child.text.str=="跟随" then actions[#actions+1]=child end
+        end
+        assert(#portraits==n and #actions==n)
+        for i,w in ipairs(portraits) do
+            assert(actions[i].x==w.x+84 and actions[i].y==w.y-28)
+            assert(w.y==(n<=3 and -28 or (i<=3 and 28 or -88)))
+            if i%3~=1 then assert(w.x-portraits[i-1].x==268) end
+        end
+        local first=n<=3 and 1 or 4
+        assert(portraits[first].x+portraits[n].x==-180)
+        return actions
+    end
+    for n=1,6 do
+        personal(n)
+        checkGrid(n)
+        assert(not find(current,">"))
+        current:Close()
+    end
+    personal(14)
+    local old=checkGrid(6)[6]
+    find(current,">").click()
+    old.click()
+    assert(not sent and summaryIs("14 人 · 2/3"))
+    checkGrid(6)
+    find(current,">").click()
+    assert(summaryIs("14 人 · 3/3"))
+    checkGrid(2)[2].click()
+    assert(sent[2]=="watch" and sent[3]=="p14")
 end
-assert(portraits==3 and names==3)
-current:Close()
-print("PASS three portraits with separate nickname and action rows")
+print("PASS six-player roster, centred partial rows, stale actions and final-page target")
 
 personal(8)
 assert(not find(current,"我的观战") and not find(current,"观战管理"))

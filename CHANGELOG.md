@@ -2,6 +2,7 @@
 
 ## 0.8.0-rc1 · Local candidate · 本地候选版
 
+- Show up to six players per page with smaller portraits. 玩家名单改为三列两行，末行居中，生物与船仍在观战浮条中选择。
 - Simplify the roster, allow editing a search and combine creature and boat selection. 普通玩家直达名单，支持修改搜索词，统一生物与船入口，展开时固定退出位置。
 - Show roster page and match counts in the personal panel. 多页名单显示人数与页码，搜索后显示匹配人数。
 - Add local favourites, recent targets and name search for larger rosters. 「我的观战」支持本机收藏、本局最近跟随和多人名单搜索。

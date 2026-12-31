@@ -292,6 +292,8 @@ function Panel:Search()
     G.TheFrontEnd:PushScreen(dialog)
 end
 
+local rosterColumns=3
+local rosterPageSize=rosterColumns*2
 function Panel:Personal()
     local b,d=self.body,self.data
     -- Freeze existing ranks until the panel closes. Append newcomers.
@@ -326,7 +328,7 @@ function Panel:Personal()
             self.query,self.offset=nil,0
             self:Draw()
         end,34)
-    elseif count>6 then
+    elseif count>rosterPageSize then
         button(b,"搜索",274,207,112,function() self:Search() end,34)
     end
     local status=not d.can and "尚无观战权限" or not d.active and (#list>0 and "选择玩家开始跟随" or "未观战")
@@ -346,10 +348,10 @@ function Panel:Personal()
         end,32):SetHoverText("仅本次世界。Shift + ↑ 开关，← → 切人，空格恢复，F 选目标。可能与其他模组冲突。")
     end
     local drawId=self.drawId
-    local first,last=self:Pages(list,3)
-    if #list>3 or self.query then
-        local pages=G.math.max(1,G.math.ceil(#list/3))
-        local page=G.math.floor(self.offset/3)+1
+    local first,last=self:Pages(list,rosterPageSize)
+    if #list>rosterPageSize or self.query then
+        local pages=G.math.max(1,G.math.ceil(#list/rosterPageSize))
+        local page=G.math.floor(self.offset/rosterPageSize)+1
         local summary=self.query and ("匹配 "..#list.." 人") or (#list.." 人")
         if pages>1 then summary=summary.." · "..page.."/"..pages end
         label(b,summary,-225,207,20,136,gold)
@@ -357,18 +359,22 @@ function Panel:Personal()
     if #list==0 then label(b,self.query and "没有匹配的玩家" or "本分片暂无可跟随的玩家",0,5,25) end
     for i=first,last do
         local id=list[i].id
-        local x=(i-(first+last)/2)*258
-        badge(b,id,x,20,1.60)
-        label(b,name(id),x,-62,26,218)
+        -- Centre each row independently, including a short final page.
+        local col=(i-first)%rosterColumns
+        local rowSize=G.math.min(rosterColumns,last-i+col+1)
+        local x=(col-(rowSize-1)/2)*268
+        local y=last-first<rosterColumns and -36 or (i-first<rosterColumns and 20 or -96)
+        badge(b,id,x-90,y+8,.92)
+        label(b,name(id),x+34,d.can and y+22 or y+8,24,166)
         if d.can then
             local pinned=indexOf(favourites,id)
             local function valid()
                 return panel==self and self.page==1 and self.data.can and self.drawId==drawId
             end
-            button(b,"跟随",x-48,-106,122,function()
+            button(b,"跟随",x-6,y-20,92,function()
                 if valid() then self:Act("watch",id) end
-            end)
-            button(b,pinned and "已收藏" or "收藏",x+69,-106,86,function()
+            end,42)
+            button(b,pinned and "已收藏" or "收藏",x+82,y-20,74,function()
                 if not valid() or #id>96 or G.string.find(id,"[\r\n]") then return end
                 setFavourite(id,not pinned)
                 if prefPending then
@@ -378,7 +384,7 @@ function Panel:Personal()
                 end
                 self:Draw()
             end,36):SetHoverText(pinned and "取消本机收藏" or "下次打开时置顶，最多收藏 32 人")
-            if indexOf(recent,id) then label(b,"最近",x+87,22,20,54,gold) end
+            if indexOf(recent,id) then label(b,"最近",x-90,y-35,18,54,gold) end
         end
     end
     local restore=d.active and active and layout~="standard"
