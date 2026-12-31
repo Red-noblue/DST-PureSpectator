@@ -2,6 +2,8 @@
 
 ## Unreleased · 观战视野实验
 
+- 在折叠设置中增加自由移速调节。观战期间暂停常规角色属性变化与入场时携带物品的部分消耗，退出时撤销。详见[实验边界](docs/vision-layers.md)。
+
 - 用原生与完全两种视野替换三档夜视。默认进入原生视野，尝试同步目标的夜视与护目镜标志。完全视野可在「设置」调节亮度，退出时清理。本地偏好仅保留到当前游戏实例结束。
 - Development only. Native mode mirrors two target vision flags. Full mode adds a local brightness slider and suppresses selected overlays and weather emitters. See [experiment notes](docs/vision-layers.md).
 

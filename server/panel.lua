@@ -537,26 +537,22 @@ local function dockPosition(widget,top,ready)
 end
 
 local settings,slide
-local function brightnessRow(widget)
-    if not PSSNight.full() then
-        label(widget,"切换到完全视野后可调节亮度",0,-84,22,410,gold)
-        return
-    end
-    local value=label(widget,"",147,-84,22,80,gold)
-    local track=button(widget,"",0,-84,216,function() end,34)
-    local thumb=add(widget,Image("images/global.xml","square.tex"),0,-84)
+local function sliderRow(widget,y,title,minimum,initial,read,adjust,reset)
+    local value=label(widget,"",147,y,22,80,gold)
+    local track=button(widget,"",0,y,216,function() end,34)
+    local thumb=add(widget,Image("images/global.xml","square.tex"),0,y)
     thumb:SetSize(6,22)
     thumb:SetTint(1,.83,.44,1)
     thumb:SetClickable(false)
     local function display(n)
-        PSSNight.adjust(n)
-        n=PSSNight.brightness()
-        thumb:SetPosition((n-60)*2.5,-84)
+        adjust(n)
+        n=read()
+        thumb:SetPosition((n-minimum)*200/(100-minimum)-100,y)
         value:SetString(n.."%")
     end
-    display(PSSNight.brightness())
-    label(widget,"亮度",-145,-84,22,68,gold)
-    button(widget,"重置",227,-84,80,function() display(80) end,34)
+    display(read())
+    label(widget,title,-145,y,22,68,gold)
+    button(widget,reset,227,y,80,function() display(initial) end,34)
     track:SetOnDown(function()
         if widget~=bar or not PSSInputReady() then return end
         local function update()
@@ -564,7 +560,7 @@ local function brightnessRow(widget)
             local pos=G.TheInput:GetScreenPosition()
             local scale=widget:GetScale().x
             if not pos or not scale or scale<=0 then return false end
-            display(60+(pos.x-G.TheSim:GetScreenSize()/2)/scale/2.5)
+            display(minimum+(1+(pos.x-G.TheSim:GetScreenSize()/2)/scale/100)*(100-minimum)/2)
             return true
         end
         slide=update
@@ -644,7 +640,14 @@ local function drawBar()
             expanded,choices,showMarks=false,nil,false
             drawBar()
         end,36):SetHoverText("观战设置")
-        if settings then brightnessRow(bar) end
+        if settings then
+            if PSSNight.full() then
+                sliderRow(bar,-84,"亮度",20,80,PSSNight.brightness,PSSNight.adjust,"重置")
+            else
+                label(bar,"切换到完全视野后可调节亮度",0,-84,22,410,gold)
+            end
+            sliderRow(bar,-126,"移速",10,100,PSSSpeed.read,PSSSpeed.adjust,"全速")
+        end
     end
     local actions={}
     if mode=="free" and target~="" then

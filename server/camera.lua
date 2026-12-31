@@ -135,6 +135,11 @@ end
 
 -- Client only. Never change the followed player's vision or create a light.
 local source,vision,viewer={},nil,nil
+local movePercent=100
+PSSSpeed={
+    read=function() return movePercent end,
+    adjust=function(n) movePercent=G.math.max(10,G.math.min(100,G.math.floor(n+.5))) end,
+}
 local full,brightness,night,goggles=false,80,false,false
 local hidden,paused={},{}
 local appliedGoggles,hud
@@ -343,7 +348,7 @@ AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump,stamp,slots,creature
                 release()
                 focus,target = nil,nil
             end
-            SendModRPCToServer(GetModRPC(ns,"move"),dx,dz)
+            SendModRPCToServer(GetModRPC(ns,"move"),dx,dz,movePercent)
         end
         local point = G.TheFocalPoint
         local f=point and point.components.focalpoint

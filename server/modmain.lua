@@ -275,6 +275,35 @@ local function foreignPublisher(p)
     return (gps and gps.inst and gps.inst~=p) or (share and share.inst and share.inst~=p)
 end
 
+-- Keep the native decay task running so a save never serializes a paused item.
+local function freezeItems(p,s,container,seen)
+    if not container or not container.ForEachItem or seen[container] then return end
+    seen[container]=true
+    container:ForEachItem(function(item)
+        if seen[item] or not item.components then return end
+        seen[item]=true
+        local c=item.components
+        local function guard(component,key)
+            if not component or G.type(component[key])~="function" then return end
+            local old,raw=component[key],G.rawget(component,key)
+            local function frozen(self,...)
+                local inv=c.inventoryitem
+                if sessions[p]==s and inv and inv.GetGrandOwner and inv:GetGrandOwner()==p then return 0 end
+                return old(self,...)
+            end
+            component[key]=frozen
+            s.undo[#s.undo+1]=function()
+                if component[key]==frozen then component[key]=raw end
+            end
+        end
+        guard(c.perishable,"CalcModifier_Internal")
+        guard(c.fueled,"DoDelta")
+        guard(c.finiteuses,"Use")
+        guard(c.armor,"TakeDamage")
+        freezeItems(p,s,c.container,seen)
+    end)
+end
+
 local function isolate(p,s)
     local c = p.components
     -- Respect all other area queries and any later wrapper installed by a mod.
@@ -456,7 +485,9 @@ end
 
 -- A direction is the only movement input. Distance is budgeted on the
 -- server clock, so a burst of packets cannot accelerate the observer.
-AddModRPCHandler(ns,"move",function(p,dx,dz)
+AddModRPCHandler(ns,"move",function(p,dx,dz,percent)
+    if percent==nil then percent=100 end
+    if G.type(percent)~="number" or not (percent>=10 and percent<=100) then return end
     local s = sessions[p]
     if not s or warned(p) or not rules.roam or G.type(dx) ~= "number" or G.type(dz) ~= "number" then return end
     local danger=returnReason(p,s)
@@ -475,7 +506,7 @@ AddModRPCHandler(ns,"move",function(p,dx,dz)
         sync(p,s,"自由移动")
     end
     local x,_,z = p.Transform:GetWorldPosition()
-    local distance = rules.speed * dt / length
+    local distance = rules.speed * dt / length * (percent/100)
     if s.creature then
         if rules.jump then
             trackCreature(p,s,dx*distance,dz*distance)
@@ -662,6 +693,14 @@ local function enter(p,t)
     s.disabled=true
     p.Physics:SetActive(false)
     if sessions[p]~=s then return end
+    for _,key in G.ipairs({"sanity","temperature","moisture"}) do
+        mute(s,c[key],"OnUpdate")
+        mute(s,c[key],"LongUpdate")
+        mute(s,c[key],"DoDelta",0)
+    end
+    mute(s,c.hunger,"DoDelta",0)
+    mute(s,c.health,"DoDelta",0)
+    freezeItems(p,s,c.inventory,{})
     isolate(p,s)
     if sessions[p]~=s then return end
     local task = p:DoPeriodicTask(.1,function(inst)

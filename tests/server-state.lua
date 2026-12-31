@@ -672,3 +672,35 @@ do
     assert(mask==2 and count==3)
     print("PASS target-only visual flags, replay, expiry and server fallback")
 end
+
+do
+    local make,act,_,advance,drive=assert(loadfile("tests/server-state.lua"))("benchmark")
+    local me=make("me",0)
+    AllPlayers={me}
+    local c=me.components
+    local function delta() return 7 end
+    for _,key in ipairs({"health","hunger","sanity","temperature","moisture"}) do
+        c[key]=c[key] or {}
+        c[key].DoDelta=delta
+    end
+    local holder=me
+    local fruit={components={inventoryitem={GetGrandOwner=function() return holder end},
+        perishable={CalcModifier_Internal=delta},fueled={DoDelta=delta}}}
+    local pack={components={container={ForEachItem=function(_,fn) fn(fruit) end}}}
+    c.inventory.ForEachItem=function(_,fn) fn(pack) fn(fruit) end
+    act(me,"free")
+    assert(me.update and c.temperature:DoDelta()==0 and c.health:DoDelta()==0)
+    assert(fruit.components.perishable:CalcModifier_Internal()==0)
+    assert(fruit.components.fueled:DoDelta()==0)
+    holder=nil assert(fruit.components.fueled:DoDelta()==7)
+    assert(fruit.components.perishable:CalcModifier_Internal()==7)
+    holder=me
+    assert(fruit.components.perishable:CalcModifier_Internal()==0)
+    drive(me,1,0,101) drive(me,1,0,0/0) assert(me.x==0)
+    drive(me,1,0,50) assert(math.abs(me.x-.33)<.001)
+    advance(.2) drive(me,1,0,100) assert(math.abs(me.x-1.33)<.001)
+    act(me,"exit")
+    assert(fruit.components.perishable.CalcModifier_Internal==delta)
+    for _,key in ipairs({"health","hunger","sanity","temperature","moisture"}) do assert(c[key].DoDelta==delta) end
+    print("PASS scaled movement, owned item decay and stat restoration")
+end

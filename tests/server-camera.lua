@@ -767,3 +767,10 @@ do
     SendModRPCToServer=original
     print("PASS client flag packing and precipitation emitter ownership")
 end
+
+do
+    PSSSpeed.adjust(0) assert(PSSSpeed.read()==10)
+    PSSSpeed.adjust(49.7) assert(PSSSpeed.read()==50)
+    PSSSpeed.adjust(104) assert(PSSSpeed.read()==100)
+    print("PASS personal speed bounds and rounding")
+end

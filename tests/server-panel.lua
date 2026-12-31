@@ -591,6 +591,8 @@ print("PASS local dock toggle without dragging or a keyboard binding")
 do
     function W:GetScale() return {x=1,y=1} end
     W.StartUpdating,W.StopUpdating=noop,noop
+    local speed=100
+    PSSSpeed={read=function() return speed end,adjust=function(n) speed=n end}
     local level=80
     PSSNight.full=function() return night end
     PSSNight.brightness=function() return level end
@@ -599,6 +601,11 @@ do
     local b=newroot.children[#newroot.children]
     find(b,"设置").click()
     assert(not find(b,"重置"))
+    for _,w in ipairs(b.children) do
+        if w.y==-126 and w.down then mouse.x=500 down=true w.down() down=false b:OnUpdate() end
+    end
+    assert(speed==55)
+    find(b,"全速").click() assert(speed==100)
     find(b,"夜视").click()
     local track
     for _,w in ipairs(b.children) do if w.y==-84 and w.down then track=w end end
