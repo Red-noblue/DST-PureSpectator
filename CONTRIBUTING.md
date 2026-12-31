@@ -51,3 +51,9 @@ Open a focused PR and state which checks you ran. For UI changes, include a scre
 Run `lua5.1 tests/soak-run.lua mixed fast 10` to simulate ten hours with one Lua state. The clock is accelerated. To check a trusted previous release, export its policy to a temporary file and pass that path to `lua5.1 tests/upgrade-policy.lua`.
 
 用 `lua5.1 tests/soak-run.lua mixed fast 10` 在同一个 Lua 环境内加速模拟十小时。升级测试会执行传入的 Lua 文件，只使用可信旧版本。将对应标签的策略文件导出到临时目录，再运行 `lua5.1 tests/upgrade-policy.lua <旧版策略文件路径>`。
+
+## Dedicated server checks · 隔离专服测试
+
+The optional [Workshop compatibility probe](docs/workshop-compatibility.md) uses a disposable offline world and requires a local game installation. CI checks its Lua syntax only. Keep saves, third-party mods and raw logs out of Git.
+
+[热门模组共存测试](docs/workshop-compatibility.md)需要本地游戏和隔离离线存档。CI 只检查脚本语法。请勿提交存档、第三方模组或原始日志。
