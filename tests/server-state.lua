@@ -7,12 +7,17 @@ local request,init,state,panel,worldInit
 local config={admins=false}
 function GetModConfigData(k) return config[k] end
 local sight
-local move,now=nil,1
-function AddModRPCHandler(_,k,fn) if k=="sight" then sight=fn elseif k=="move" then move=fn elseif k=="panel" then panel=fn else request=fn end end
+local rawMove,now=nil,1
+function AddModRPCHandler(_,k,fn) if k=="sight" then sight=fn elseif k=="move" then rawMove=fn elseif k=="panel" then panel=fn else request=fn end end
 function AddPlayerPostInit(fn) init=fn end
 function GetClientModRPC() return 1 end
 local stamp
-function SendModRPCToClient(_,who,id,_,_,_,token) state=id stamp=token end
+local revisions={}
+function SendModRPCToClient(_,who,id,_,_,_,token)
+    state=id stamp=token
+    if token then revisions[who]=token end
+end
+local function move(p,x,z,percent) rawMove(p,x,z,percent,revisions[p.userid]) end
 function modimport(file) if file=="policy.lua" then worldInit=nil dofile("server/"..file) end end
 function AddPrefabPostInit(name,fn)
     assert(name=="world")
@@ -50,7 +55,7 @@ local function player(id,x)
 end
 if ...=="vision" then return player,request,sight,function(dt) now=now+dt end end
 if ...=="benchmark" then
-    return player,request,panel,function(dt) now=now+dt end,move
+    return player,request,panel,function(dt) now=now+dt end,rawMove
 end
 local a,b,c=player("a",0),player("b",500),player("c",100)
 AllPlayers={c,a,b}
@@ -675,6 +680,8 @@ end
 
 do
     local make,act,_,advance,drive=assert(loadfile("tests/server-state.lua"))("benchmark")
+    local version
+    function SendModRPCToClient(_,_,_,_,_,_,token) if token then version=token end end
     local me=make("me",0)
     AllPlayers={me}
     local c=me.components
@@ -696,9 +703,9 @@ do
     assert(fruit.components.perishable:CalcModifier_Internal()==7)
     holder=me
     assert(fruit.components.perishable:CalcModifier_Internal()==0)
-    drive(me,1,0,101) drive(me,1,0,0/0) assert(me.x==0)
-    drive(me,1,0,50) assert(math.abs(me.x-.33)<.001)
-    advance(.2) drive(me,1,0,100) assert(math.abs(me.x-1.33)<.001)
+    drive(me,1,0,101,version) drive(me,1,0,0/0,version) assert(me.x==0)
+    drive(me,1,0,50,version) assert(math.abs(me.x-.33)<.001)
+    advance(.2) drive(me,1,0,100,version) assert(math.abs(me.x-1.33)<.001)
     act(me,"exit")
     assert(fruit.components.perishable.CalcModifier_Internal==delta)
     for _,key in ipairs({"health","hunger","sanity","temperature","moisture"}) do assert(c[key].DoDelta==delta) end
@@ -723,4 +730,80 @@ do
     assert(c.armor:TakeDamage()==2)
     assert(c.perishable.CalcModifier_Internal==original and c.armor.TakeDamage==other)
     print("PASS removal releases item guards without overwriting newer methods")
+end
+
+do
+    local make,act=assert(loadfile("tests/server-state.lua"))("benchmark")
+    local p=make("interrupt",0)
+    AllPlayers={p}
+    local map={enabled=true,EnableUpdate=function(self,on) self.enabled=on end}
+    p.player_classified={MapExplorer=map}
+    local function decay() return 1 end
+    local item={components={inventoryitem={GetGrandOwner=function() return p end},perishable={CalcModifier_Internal=decay}}}
+    p.components.inventory.ForEachItem=function(_,fn) p.events.houndwarning(p) fn(item) end
+    act(p,"free")
+    assert(not p.update and map.enabled and item.components.perishable.CalcModifier_Internal==decay)
+    print("PASS interrupted inventory traversal cannot restart isolation")
+end
+
+for _,reverse in ipairs({false,true}) do
+    local make,act=assert(loadfile("tests/server-state.lua"))("benchmark")
+    local p,q=make("a",0),make("b",100)
+    AllPlayers={p,q}
+    local holder=p
+    local function decay() return 1 end
+    local f={CalcModifier_Internal=decay}
+    local item={components={inventoryitem={GetGrandOwner=function() return holder end},perishable=f}}
+    p.components.inventory.ForEachItem=function(_,fn) fn(item) end
+    q.components.inventory.ForEachItem=p.components.inventory.ForEachItem
+    act(p,"free") holder=q
+    assert(f:CalcModifier_Internal()==1)
+    act(q,"free") assert(f:CalcModifier_Internal()==0)
+    act(reverse and q or p,"exit")
+    assert(f:CalcModifier_Internal()==(reverse and 1 or 0))
+    act(reverse and p or q,"exit")
+    assert(f.CalcModifier_Internal==decay)
+    print("PASS shared item guard released in either order",reverse)
+end
+
+do
+    local make,act,_,advance=assert(loadfile("tests/server-state.lua"))("vision")
+    local p,t,u=make("p",0),make("t",100),make("u",200)
+    AllPlayers={p,t,u}
+    local bad,mask,calls=true,nil,0
+    function GetClientModRPC(_,method) return method end
+    function SendModRPCToClient(m,who,token,bits) if m=="sight" then mask=bits end end
+    t.components.playervision={HasNightVision=function() calls=calls+1 if bad then error("temporary") end return true end,HasGoggleVision=no}
+    u.components.playervision={HasNightVision=no,HasGoggleVision=yes}
+    act(p,"watch","t") p:update()
+    bad=false advance(.4) p:update() assert(calls==1)
+    advance(1) p:update() assert(mask==1)
+    bad=true advance(1) p:update()
+    advance(.3) act(p,"watch","u") p:update() assert(mask==2)
+    print("PASS sight retries and bypasses previous target cooldown")
+end
+
+do
+    local make,act,_,advance,drive=assert(loadfile("tests/server-state.lua"))("benchmark")
+    local p,t,u=make("p",0),make("t",100),make("u",200)
+    AllPlayers={p,t,u}
+    local rev
+    function SendModRPCToClient(_,_,_,_,_,_,token) if token then rev=token end end
+    act(p,"watch","t") local first=assert(rev)
+    advance(1) act(p,"watch","u") local second=assert(rev)
+    drive(p,1,0,100,first) drive(p,1,0,100)
+    assert(p.x==200 and rev==second)
+    drive(p,1,0,100,second) assert(p.x>200 and rev~=second)
+    local x=p.x
+    advance(.1) drive(p,1,0,100,second) assert(p.x>x)
+    advance(.1) drive(p,1,0,100,rev) x=p.x
+    advance(.1) drive(p,1,0,100,second) assert(p.x==x)
+    advance(1) act(p,"watch","t")
+    local previous=rev
+    advance(.1) drive(p,1,0,100,previous)
+    assert(rev~=previous)
+    x=p.x
+    advance(1.1) drive(p,1,0,100,previous) assert(p.x==x)
+    drive(p,1,0,100,rev) assert(p.x>x)
+    print("PASS stale moves ignored without dropping in-flight free movement")
 end

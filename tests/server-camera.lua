@@ -27,7 +27,7 @@ TheCamera={CanControl=yes,GetRightVec=function() return {x=0,z=1} end,GetDownVec
 TheFocalPoint={components={focalpoint={inst={IsValid=yes},StartFocusSource=function(_,p,k,t,min,max,priority,update,off,redirect) focus,offset=redirect,off end,
     StopFocusSource=function() focus=nil end}}}
 function GetModRPC(_,k) return k end
-function SendModRPCToServer(k,s,z) if k=="move" then move={s,z} else step=s end end
+function SendModRPCToServer(k,s,z,speed,stamp) if k=="move" then move={s,z,speed,stamp} else step=s end end
 local handlers={}
 function AddClientModRPCHandler(_,key,f) handlers[key]=f if key=="state" then rpc=f end end
 dofile("server/camera.lua")
@@ -40,7 +40,7 @@ TheInput.extra=nil
 key[3]() assert(step==0)
 key[4]() key[5]() key[6]() assert(step==0)
 AllPlayers={}
-rpc("b","") tick() assert(not focus)
+rpc("b","",true,true,"1:1") tick() assert(not focus)
 key[4]() assert(step==-1)
 key[5]() assert(step==1)
 for _,method in ipairs({"HasInputFocus","IsCraftingOpen","IsSpellWheelOpen","IsCommandWheelOpen"}) do
@@ -55,7 +55,7 @@ control[2](true) assert(rotation==1)
 pressed=10
 hud.HasInputFocus=yes tick() assert(not move and focus==b)
 hud.HasInputFocus=no tick() assert(not move)
-pressed=0 tick() pressed=10 tick() assert(move[1]==1 and move[2]==0 and not focus)
+pressed=0 tick() pressed=10 tick() assert(move[1]==1 and move[2]==0 and move[4]=="1:1" and not focus)
 pressed=0 tick() assert(not focus)
 rpc("@b","",true,true) key[6]() assert(step==2)
 rpc("b","") tick() assert(focus==b)

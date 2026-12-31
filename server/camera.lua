@@ -353,7 +353,7 @@ AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump,stamp,slots,creature
                 release()
                 focus,target = nil,nil
             end
-            SendModRPCToServer(GetModRPC(ns,"move"),dx,dz,movePercent)
+            SendModRPCToServer(GetModRPC(ns,"move"),dx,dz,movePercent,viewStamp)
         end
         local point = G.TheFocalPoint
         local f=point and point.components.focalpoint

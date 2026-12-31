@@ -276,26 +276,37 @@ local function foreignPublisher(p)
 end
 
 -- Keep the native decay task running so a save never serializes a paused item.
+-- A transferred item may outlive two overlapping spectator sessions.
+-- Share a wrapper only while it is still the installed method.
+local itemOwners=G.setmetatable({}, {__mode="k"})
 local function freezeItems(p,s,container,seen)
-    if not container or not container.ForEachItem or seen[container] then return end
+    if sessions[p]~=s or not container or not container.ForEachItem or seen[container] then return end
     seen[container]=true
     container:ForEachItem(function(item)
-        if seen[item] or not item.components then return end
+        if sessions[p]~=s or seen[item] or not item.components then return end
         seen[item]=true
         local c=item.components
         local function guard(component,key)
-            if not component or G.type(component[key])~="function" then return end
-            local old,raw=component[key],G.rawget(component,key)
-            local holder=p
-            local function frozen(self,...)
-                local inv=c.inventoryitem
-                if holder and inv and inv.GetGrandOwner and inv:GetGrandOwner()==holder then return 0 end
-                return old(self,...)
+            if sessions[p]~=s or not component or G.type(component[key])~="function" then return end
+            local wrapper=component[key]
+            local guardState=itemOwners[wrapper]
+            if not guardState then
+                local old=wrapper
+                guardState={raw=G.rawget(component,key),owners={}}
+                wrapper=function(self,...)
+                    local inv=c.inventoryitem
+                    if inv and inv.GetGrandOwner and guardState.owners[inv:GetGrandOwner()] then return 0 end
+                    return old(self,...)
+                end
+                itemOwners[wrapper]=guardState
+                component[key]=wrapper
             end
-            component[key]=frozen
+            guardState.owners[p]=true
             s.itemUndo[#s.itemUndo+1]=function()
-                holder=nil
-                if component[key]==frozen then component[key]=raw end
+                guardState.owners[p]=nil
+                if G.next(guardState.owners)==nil and component[key]==wrapper then
+                    component[key]=guardState.raw
+                end
             end
         end
         guard(c.perishable,"CalcModifier_Internal")
@@ -345,7 +356,12 @@ local function isolate(p,s)
     end
 end
 
-local function sync(p,s,msg)
+local function sync(p,s,msg,keepMove)
+    -- Only the first movement changes follow into free view. Allow keys
+    -- already in flight until the new view is acknowledged or one second passes.
+    s.previousMove=keepMove and s.stamp or nil
+    s.moveDeadline=keepMove and G.GetTime()+1 or nil
+    s.retrySight=nil
     local id = s.target and s.target.userid or ""
     -- A delayed timeout must not cancel a later view of the same user.
     s.view=(s.view or 0)+1
@@ -495,11 +511,13 @@ end
 
 -- A direction is the only movement input. Distance is budgeted on the
 -- server clock, so a burst of packets cannot accelerate the observer.
-AddModRPCHandler(ns,"move",function(p,dx,dz,percent)
+AddModRPCHandler(ns,"move",function(p,dx,dz,percent,stamp)
     if percent==nil then percent=100 end
     if G.type(percent)~="number" or not (percent>=10 and percent<=100) then return end
     local s = sessions[p]
-    if not s or warned(p) or not rules.roam or G.type(dx) ~= "number" or G.type(dz) ~= "number" then return end
+    if not s or not stamp then return end
+    if stamp~=s.stamp and (stamp~=s.previousMove or G.GetTime()>=s.moveDeadline) then return end
+    if warned(p) or not rules.roam or G.type(dx) ~= "number" or G.type(dz) ~= "number" then return end
     local danger=returnReason(p,s)
     if danger then return stop(p,danger) end
     if not policy.can(p) or not alive(p) or not p.components.health:IsInvincible() then
@@ -510,10 +528,11 @@ AddModRPCHandler(ns,"move",function(p,dx,dz,percent)
     local now = G.GetTime()
     local dt = G.math.min(.1, now - (s.lastmove or (now - .066)))
     if dt < .03 then return end
+    if stamp==s.stamp then s.previousMove=nil end
     s.lastmove = now
     if not s.free then
         s.free = true
-        sync(p,s,"自由移动")
+        sync(p,s,"自由移动",true)
     end
     local x,_,z = p.Transform:GetWorldPosition()
     local distance = rules.speed * dt / length * (percent/100)
@@ -711,13 +730,20 @@ local function enter(p,t)
     mute(s,c.hunger,"DoDelta",0)
     mute(s,c.health,"DoDelta",0)
     freezeItems(p,s,c.inventory,{})
+    if sessions[p]~=s then return end
     isolate(p,s)
     if sessions[p]~=s then return end
     local task = p:DoPeriodicTask(.1,function(inst)
         if sessions[inst]==s then tick(inst) end
-        if sessions[inst]==s and not s.sightFault then
+        if sessions[inst]==s and (not s.retrySight or G.GetTime()>=s.retrySight) then
             local ok,err=G.pcall(sampleSight,inst,s)
-            if not ok then s.sightFault=true G.print("[PureSpectator] vision unavailable",err) end
+            if ok then
+                s.retrySight=nil
+            else
+                if not s.retrySight then G.print("[PureSpectator] vision unavailable",err) end
+                s.retrySight=G.GetTime()+1
+                s.sightStamp=nil
+            end
         end
     end)
     if sessions[p]~=s then task:Cancel() return end
