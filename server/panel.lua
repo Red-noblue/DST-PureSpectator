@@ -646,7 +646,11 @@ local function drawBar()
             else
                 label(bar,"切换到完全视野后可调节亮度",0,-84,22,410,gold)
             end
-            sliderRow(bar,-126,"移速",10,100,PSSSpeed.read,PSSSpeed.adjust,"全速")
+            if allowRoam then
+                sliderRow(bar,-126,"移速",10,100,PSSSpeed.read,PSSSpeed.adjust,"全速")
+            else
+                label(bar,"房主未开放自由移动",0,-126,22,410,gold)
+            end
         end
     end
     local actions={}

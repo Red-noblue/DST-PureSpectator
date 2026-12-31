@@ -617,4 +617,14 @@ do
     find(b,"收起").click() assert(not find(b,"重置"))
     PSSView.state("")
     print("PASS folded brightness drag, reset and native mode")
+    PSSView.state("two",false,false,"8:1")
+    b=newroot.children[#newroot.children]
+    find(b,"设置").click()
+    assert(not find(b,"全速") and find(b,"重置"))
+    for _,w in ipairs(b.children) do assert(w.y~=-126 or not w.down) end
+    PSSView.state("two",true,false,"8:2")
+    find(b,"设置").click()
+    assert(find(b,"全速"))
+    PSSView.state("")
+    print("PASS movement slider follows host permission")
 end
