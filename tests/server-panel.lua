@@ -8,7 +8,8 @@ function AddUserCommand(name,def) commands[name]=def end
 local sent,reads=nil,0
 function SendModRPCToServer(...) sent={...} if sent[2]=="read" then reads=reads+1 end end
 function GetModRPC(_,name) return name end
-function GetTime() return 10 end
+local now,clockReads=10,0
+function GetTime() clockReads=clockReads+1 return now end
 json={decode=function(t) return t end}
 local function noop() end
 local function yes() return true end
@@ -27,6 +28,9 @@ local W=Class({},function(self)
 end)
 function W:AddChild(v) self.children[#self.children+1]=v v.parent=self return v end
 function W:SetPosition(x,y) self.x,self.y=x,y end
+function W:SetSize(w,h) self.width,self.height=w,h end
+function W:SetTint(...) self.tint={...} end
+function W:SetClickable(value) self.clickable=value end
 function W:SetString(s) self.str=s end
 function W:SetOnDown(f) self.down=f end
 function W:Hide() self.hidden=true end
@@ -38,6 +42,7 @@ function W:OnDestroy() self:Kill() end
 function W:GetRegionSize() return 100 end
 W.SetTruncatedString=W.SetString
 W.SetColour,W.SetScale,W.Set,W.SetHoverText,W.Select=noop,noop,noop,noop,noop
+function W:SetColour(r,g,b,a) self.colour={r,g,b,a} end
 function W:GetString() return self.str end
 function W:SetScale(s) self.scale=s end
 local function button(fn,text)
@@ -55,7 +60,7 @@ local function find(w,str)
     end
 end
 package.loaded["widgets/redux/templates"]={ScreenRoot=W,CurlyWindow=function(x,y) assert(x==940*(5/6) and y==425) return W() end,BackgroundTint=W,StandardButton=button}
-for _,s in ipairs({"widget","screen","text","playerbadge"}) do package.loaded["widgets/"..s]=W end
+for _,s in ipairs({"widget","screen","text","playerbadge","image"}) do package.loaded["widgets/"..s]=W end
 package.loaded["screens/redux/popupdialog"]=function(_,_,buttons) return {accept=buttons[1].cb,cancel=buttons[2].cb} end
 local hud={HasInputFocus=noop,controls={top_root=W()}}
 ThePlayer={HUD=hud,IsValid=function() return true end,userid="self",DoTaskInTime=function(_,_,fn) fn() end}
@@ -130,8 +135,51 @@ find(current,"长期授权").click()
 current.accept()
 assert(sent[2]=="long" and sent[3]=="one" and sent[4]==3)
 print("PASS permission confirmation, cancelled edits and selecting a different recipient")
+-- Opening a tab later must include the time since the snapshot arrived.
+now=17
 find(current,"观战管理").click()
 current:OnUpdate(.1)
+assert(current.clocks[1].text.str=="00:29",current.clocks[1].text.str)
+now=19
+find(current,"权限管理").click()
+find(current,"观战管理").click()
+current:OnUpdate(.1)
+assert(current.clocks[1].text.str=="00:31")
+local page={rank=2,can=true,version=3,rules=PSSPolicy.rules,rows={}}
+for i=1,6 do
+    page.rows[i]={id="viewer"..i,serial=100+i,rank=0,free=true,elapsed=58}
+end
+handlers.panel(page)
+assert(#current.clocks==5)
+local extra=current.clocks[2]
+clockReads=0
+now=20
+current:OnUpdate(.1)
+assert(clockReads==1 and extra.text.str=="00:59")
+extra.text.SetString=function() error("redundant subsecond repaint") end
+now=20.9
+current:OnUpdate(.1)
+extra.text.SetString=W.SetString
+now=21
+current:OnUpdate(.1)
+assert(extra.text.str=="01:00" and current.clocks[1].text.str=="01:00")
+find(current,">").click()
+current:OnUpdate(.1)
+assert(#current.clocks==1 and current.clocks[1].text.str=="01:00")
+find(current,"<").click()
+current:OnUpdate(.1)
+assert(#current.clocks==5 and current.clocks[1].text.str=="01:00")
+local hidden=current
+current=hud
+clockReads=0
+now=24
+hidden:OnUpdate(.1)
+assert(clockReads==0)
+current=hidden
+current:OnUpdate(.1)
+assert(current.clocks[1].text.str=="01:03")
+handlers.panel(admin)
+print("PASS spectator duration survives delayed tab opening and redraw, one clock per frame")
 find(current,"结束观战").click()
 current.accept()
 assert(sent[2]=="stop" and sent[4]==88)
@@ -139,7 +187,7 @@ find(current,"服务器设置").click()
 find(current,">").click()
 find(current,"保存设置").click()
 current.accept()
-assert(sent[2]=="save" and sent[3]=="BAAABAA" and sent[4]==3)
+assert(sent[2]=="save" and sent[3]=="BAAABAAA" and sent[4]==3)
 handlers.panel(admin)
 find(current,"恢复开服设置").click()
 assert(sent[2]=="save")
@@ -269,3 +317,273 @@ find(root,"兔子 左 4").click()
 assert(picked==16 and scans==2 and not find(root,"兔子 左 4"))
 PSSView.state("")
 print("PASS local shortcut switch, paged picks, slot exclusion and one scan per open")
+
+-- Only the three visible native controls belong to the immersive overlay.
+current=hud
+local c=hud.controls
+c.inv,c.status,c.craftingmenu,c.chat=W(),W(),W(),W()
+c.craftingmenu:Hide()
+local mouse={x=500,y=300}
+TheSim={GetScreenSize=function() return 1000,600 end}
+TheInput={GetScreenPosition=function() return mouse end}
+sent=nil
+PSSView.state("one",true,true)
+local overlay=root.children[#root.children]
+assert(c.inv:IsVisible() and c.status:IsVisible())
+assert(not find(overlay,"精简界面"))
+local enter=find(overlay,"电影模式")
+enter.click()
+assert(not c.inv:IsVisible() and not c.status:IsVisible() and c.chat:IsVisible())
+assert(find(overlay,"标准界面").x==enter.x and find(overlay,"退出观战"))
+overlay.inst.refresh()
+assert(overlay:IsVisible() and find(overlay,"自由移动"))
+PSSView.state("@two",true,true)
+assert(find(overlay,"标准界面") and find(overlay,"恢复跟随"))
+now=now+3.2
+overlay.inst.refresh()
+assert(not overlay:IsVisible())
+mouse.y=599
+blocked=true overlay.inst.refresh()
+assert(not overlay:IsVisible())
+blocked=false overlay.inst.refresh()
+assert(overlay:IsVisible())
+mouse.y=475 overlay.inst.refresh()
+assert(overlay:IsVisible())
+mouse.y=200 overlay.inst.refresh()
+assert(not overlay:IsVisible())
+TheInput=nil overlay.inst.refresh()
+assert(overlay:IsVisible())
+find(overlay,"标准界面").click()
+assert(c.inv:IsVisible() and c.status:IsVisible() and not c.craftingmenu:IsVisible() and not sent)
+find(overlay,"–").click()
+assert(c.inv:IsVisible() and find(overlay,"展开观战"))
+find(overlay,"电影模式").click()
+assert(not c.inv:IsVisible() and find(overlay,"展开观战"))
+TheInput={GetScreenPosition=function() return mouse end}
+overlay.inst.refresh()
+assert(not overlay:IsVisible()) -- No repeated tutorial during this session.
+TheInput.ControllerAttached=yes
+overlay.inst.refresh()
+assert(overlay:IsVisible())
+TheInput=nil
+find(overlay,"标准界面").click()
+assert(c.inv:IsVisible() and find(overlay,"展开观战") and not sent)
+find(overlay,"展开观战").click()
+print("PASS two direct layout switches preserve manual toolbar collapse independently")
+print("PASS immersive cycle, top edge reveal, menu focus, missing pointer and no extra RPC")
+
+c.craftingmenu:Show()
+find(overlay,"电影模式").click()
+c.craftingshown=false
+local replacement=W()
+replacement:Hide()
+c.status=replacement
+PSSView.state("")
+assert(c.inv:IsVisible() and not replacement:IsVisible() and not c.craftingmenu:IsVisible())
+PSSView.state("two",true,true)
+local nextBar=root.children[#root.children]
+overlay.inst.refresh()
+assert(find(nextBar,"电影模式") and c.inv:IsVisible())
+find(nextBar,"电影模式").click()
+local newroot=W()
+c.top_root=newroot
+PSSView.state("two",true,true)
+assert(nextBar.killed and not c.inv:IsVisible())
+PSSView.state("")
+assert(c.inv:IsVisible() and not replacement:IsVisible())
+print("PASS immersive exit, stale timer, replaced controls, native crafting toggle and rebuilt root")
+
+PSSView.state("one",true,true)
+local cinema=newroot.children[#newroot.children]
+find(cinema,"电影模式").click()
+commands.obpanel.localfn()
+data.active=true
+handlers.panel(data)
+assert(find(current,"退出观战") and find(current,"自由观战"))
+find(current,"恢复标准界面").click()
+assert(not find(current,"恢复标准界面") and c.inv:IsVisible())
+current:Close()
+assert(find(cinema,"电影模式"))
+PSSView.state("")
+print("PASS restore standard layout from the personal panel without leaving spectate")
+
+c.status=W()
+c.craftingmenu=W()
+c.craftingshown=true
+c.status.Hide=function() error("optional widget unavailable") end
+PSSView.state("@",true,true)
+local lastBar=newroot.children[#newroot.children]
+find(lastBar,"电影模式").click()
+assert(not c.inv:IsVisible() and not c.craftingmenu:IsVisible())
+c.inv:Show()
+lastBar.inst.refresh()
+assert(not c.inv:IsVisible())
+c.craftingandinventoryshown=false
+PSSView.state("")
+assert(not c.inv:IsVisible() and not c.craftingmenu:IsVisible())
+print("PASS optional widget failure, refreshed inventory and native inventory suppression")
+
+-- Pull only while the viewer has deliberately expanded a permitted card.
+c.craftingandinventoryshown=true
+c.status=W()
+PSSView.state("one",true,true,"A","","","off")
+local stats=newroot.children[#newroot.children]
+assert(not find(stats,"目标状态"))
+PSSView.state("one",true,true,"B","","","full")
+sent=nil
+stats.inst.refresh()
+assert(not sent)
+find(stats,"目标状态").click()
+assert(sent[2]=="vitals" and sent[3]=="B")
+local shade
+for _,v in ipairs(stats.children) do
+    if v.tint then shade=v end
+    assert(v.y>=-42)
+    if v.y==-42 and v.text then assert(math.abs(v.x)>=222) end
+end
+assert(shade and shade.width==330 and shade.clickable==false and shade.tint[4]<1)
+assert(find(stats,"退出观战").x==330 and find(stats,"收起状态").x==222)
+print("PASS two-row target readout with non-interactive shade and clear action lanes")
+local firstSeq=sent[4]
+handlers.vitals("B",firstSeq,72,33,51)
+local function currentCard()
+    for _,child in ipairs(stats.children) do if child.cells then return child end end
+end
+local cells=currentCard().cells
+assert(#cells==3 and cells[1].value.str=="72%" and cells[2].value.str=="33%" and cells[3].value.str=="51%")
+assert(not cells[1].icon.clickable and not cells[1].value.clickable)
+local function sample(hp)
+    now=now+1.1
+    stats.inst.refresh()
+    handlers.vitals("B",sent[4],hp,10,0)
+end
+sample(30)
+assert(cells[1].value.str=="! 30%" and cells[1].value.colour[2]<.5 and cells[2].value.str=="10%")
+sample(31)
+assert(cells[1].value.str=="31%" and cells[1].value.colour[2]>.9)
+sample(-1)
+assert(cells[1].value.str=="—")
+print("PASS native icon slots, non-colour warning, recovery and missing health")
+PSSView.state("two",true,true,"C","","","health")
+handlers.vitals("B",firstSeq,72,33,51)
+cells=currentCard().cells
+assert(#cells==1 and cells[1].value.hidden and cells[1].icon.x==-31)
+handlers.vitals("C",sent[4],47,88,99)
+assert(cells[1].value.str=="47%" and not cells[1].value.hidden)
+sent=nil
+blocked=true now=now+3 stats.inst.refresh()
+assert(not sent)
+blocked=false stats.inst.refresh()
+assert(currentCard().str=="暂无数据" and cells[1].icon.hidden and cells[1].value.hidden and sent[2]=="vitals")
+find(stats,"电影模式").click()
+sent=nil now=now+4 stats.inst.refresh()
+assert(not sent and not find(stats,"目标状态"))
+PSSView.state("@two",true,true,"D","","","full")
+find(stats,"标准界面").click()
+assert(not sent and not find(stats,"目标状态"))
+PSSView.state("")
+handlers.vitals("C",firstSeq,99,99,99)
+assert(not sent)
+print("PASS opt-in target stats, stale reply isolation, expiry, movie and free-camera silence")
+
+PSSView.state("one",true,true,"E","","","health")
+stats=newroot.children[#newroot.children]
+find(stats,"目标状态").click()
+local pending=sent[4]
+handlers.vitals("E",pending,25)
+assert(currentCard().cells[1].value.str=="! 25%")
+PSSView.state("one",true,true,"E","","","off")
+sent=nil
+handlers.vitals("E",pending,25)
+now=now+3 stats.inst.refresh()
+assert(not currentCard() and not find(stats,"目标状态") and not sent)
+PSSView.state("one",true,true,"E","","","full")
+assert(find(stats,"目标状态") and not currentCard())
+PSSView.state("")
+print("PASS revoking visible target stats clears the warning and requires a fresh opt-in")
+
+-- Docking is local. A late disk read cannot undo a more recent drag.
+local saved,loadDock,down=nil,nil,false
+TheSim.GetPersistentString=function(_,key,cb) loadDock=cb end
+TheSim.SetPersistentString=function(_,key,value) saved=value end
+TheInput={GetScreenPosition=function() return mouse end,IsMouseDown=function() return down end}
+MOUSEBUTTON_LEFT=1000
+local scale=1
+function W:GetWorldScale() error("UITransform has no GetWorldScale") end
+function W:GetScale() return {y=scale} end
+dofile("server/panel.lua")
+PSSView.state("one",true,true)
+local dock=newroot.children[#newroot.children]
+local grip=find(dock,"移")
+sent=nil
+mouse.y=570 down=true grip.down()
+mouse.y=565 down=false dock.inst.refresh()
+assert(not saved and dock.y==-33)
+mouse.y=570 down=true grip.down()
+mouse.y=100 dock.inst.refresh()
+down=false dock.inst.refresh()
+assert(saved=="bottom" and dock.y==-400 and not sent)
+loadDock(true,"top")
+c.epichealthbar=W()
+dock.inst.refresh()
+assert(dock.y==-400)
+scale=2 dock.inst.refresh()
+assert(dock.y==-133)
+scale=1 dock.inst.refresh()
+assert(dock.y==-400)
+find(dock,"电影模式").click()
+dock.inst.refresh()
+assert(dock.y==-133 and not find(dock,"移"))
+find(dock,"标准界面").click()
+dock.inst.refresh()
+assert(dock.y==-400)
+PSSView.state("")
+PSSView.state("two",true,true)
+dock=newroot.children[#newroot.children]
+assert(dock.y==-400)
+commands.obpanel.localfn()
+handlers.panel(data)
+find(current,"恢复顶部").click()
+current:Close()
+dock.inst.refresh()
+assert(saved=="top" and dock.y==-133)
+c.epichealthbar=nil dock.inst.refresh()
+assert(dock.y==-33)
+PSSView.state("")
+print("PASS dock threshold, delayed preference, scale fallback, boss, cinema, re-entry and reset")
+
+dofile("server/panel.lua")
+PSSView.state("@two",true,true,"new:1","100")
+loadDock(true,"bottom")
+dock=newroot.children[#newroot.children]
+dock.inst.refresh()
+assert(dock.y==-400)
+find(dock,"机位").click()
+dock.inst.refresh()
+assert(dock.y==-314)
+find(dock,"收起机位").click()
+dock.inst.refresh()
+mouse.y=200 down=true find(dock,"移").down()
+mouse.y=530 dock:OnUpdate()
+assert(dock.y==-70)
+blocked=true dock:OnUpdate()
+assert(dock.y==-400 and saved=="top")
+blocked=false
+mouse.y=200 find(dock,"移").down()
+mouse.y=530 dock:OnUpdate()
+PSSView.state("")
+down=false dock:OnUpdate()
+assert(saved=="top" and dock.killed)
+print("PASS persisted dock, bookmark clearance and drag cancellation on focus loss or exit")
+
+PSSView.state("one",true,true)
+dock=newroot.children[#newroot.children]
+grip=find(dock,"移")
+grip.click()
+dock.inst.refresh()
+assert(dock.y==-33 and saved=="top")
+grip.click()
+dock.inst.refresh()
+assert(dock.y==-400 and saved=="bottom")
+PSSView.state("")
+print("PASS local dock toggle without dragging or a keyboard binding")

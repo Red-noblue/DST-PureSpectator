@@ -9,8 +9,12 @@ local cases={
 }
 local name=arg[1] or "follow"
 local spec=assert(cases[name],"expected mixed, follow, boat, panel or recovery")
-assert(not arg[2] or arg[2]=="paced","unknown clock")
-local step=assert(dofile("tests/soak-"..name..".lua"))
+assert(not arg[2] or arg[2]=="paced" or arg[2]=="fast","unknown clock")
+local hours=tonumber(arg[3] or "1")
+assert(hours and hours>=1 and hours%1==0 and (name=="mixed" or hours==1))
+spec.ticks=spec.ticks*hours
+local loadcase=assert(loadfile("tests/soak-"..name..".lua"))
+local step=assert(loadcase(hours))
 for i=1,spec.ticks do
     if arg[2]=="paced" then assert(io.read(),"clock stopped early") end
     local heap,count,replies,drops=step()

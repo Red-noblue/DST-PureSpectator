@@ -29,9 +29,12 @@ end
 -- Two low-pass stages soften packet steps. Account for FollowCamera's own
 -- linear pan in the third stage, without changing global camera gains.
 local function followOffset(v)
-    local ax,az,bx,bz
-    return function(dt,params)
-        local x,_,z=v.Transform:GetWorldPosition()
+    local ax,az,bx,bz,lastDt,alpha
+    return function(dt,params,x,z)
+        if x==nil or z==nil then
+            local y
+            x,y,z=v.Transform:GetWorldPosition()
+        end
         local cam=G.TheCamera
         local pos=cam.currentpos
         local gain=cam.pangain
@@ -45,7 +48,10 @@ local function followOffset(v)
             bx,bz=ax,az
             dx,dz=ax-x,az-z
         elseif dt>0 then
-            local a=1-G.math.exp(-dt/.066)
+            if dt~=lastDt then
+                lastDt,alpha=dt,1-G.math.exp(-dt/.066)
+            end
+            local a=alpha
             ax,az=ax+(x-ax)*a,az+(z-az)*a
             bx,bz=bx+(ax-bx)*a,bz+(az-bz)*a
             dx,dz=bx-x,bz-z
@@ -66,24 +72,32 @@ end
 
 -- FocalPoint calls this only for the winning source. Snap reads the
 -- installed offset immediately, so it must happen after SetOffset.
+local trackedId,allowLead
 local function track(f,v,free)
+    -- A valid network entity can lose or change its userid between ticks.
+    local identity=not free and v.userid or nil
+    trackedId=identity
     local lastX,lastZ,leadX,leadZ=nil,nil,0,0
     local updater={}
+    local offset=followOffset(v)
     function updater.UpdateFn(dt,params,parent,distSq)
         local cam=G.TheCamera
         if owner~=G.ThePlayer or focus~=f or target~=v or f.current_focus~=params
-            or cam.target~=G.TheFocalPoint or not v:IsValid() then return end
+            or cam.target~=G.TheFocalPoint or not v:IsValid() or (identity and v.userid~=identity) then return end
         local x,_,z=v.Transform:GetWorldPosition()
         local dx,dz=x-(lastX or x),z-(lastZ or z)
         local dist2=dx*dx+dz*dz
         local snap=not lastX or dist2>(G.PLAYER_CAMERA_SEE_DISTANCE_SQ or 1600)
         lastX,lastZ=x,z
         local base=G.FocalPoint_CalcBaseOffset(dt,params,parent,distSq)
-        local off=params.offset(dt,params)
+        -- Preserve the two-argument contract for offsets wrapped by other mods.
+        local off
+        if params.offset==offset then off=offset(dt,params,x,z)
+        else off=params.offset(dt,params) end
         if free then
             -- Predict only confirmed movement, at most half a world unit.
             -- Decay while stationary, including blocked server moves.
-            if snap or dt>=.2 or dist2>4 then
+            if not allowLead or snap or dt>=.2 or dist2>4 then
                 leadX,leadZ=0,0
             elseif dt>0 then
                 local decay=G.math.exp(-dt/.05)
@@ -93,18 +107,21 @@ local function track(f,v,free)
             end
             off.x,off.z=off.x+leadX,off.z+leadZ
         end
+        -- A third-party offset or camera callback can end the session mid-frame.
+        if focus~=f or target~=v or f.current_focus~=params or cam~=G.TheCamera then return end
         cam:SetOffset(base+off)
-        if snap then cam:Snap() end
+        if snap and focus==f and f.current_focus==params and cam==G.TheCamera then cam:Snap() end
     end
     -- Keep the native source alive during replication gaps. The native base
     -- offset follows redirecttarget, while the updater checks its validity.
-    f:StartFocusSource(owner,ns,owner,G.math.huge,G.math.huge,1,updater,followOffset(v),v)
+    f:StartFocusSource(owner,ns,owner,G.math.huge,G.math.huge,1,updater,offset,v)
 end
 
 -- The native stop resets the entire camera when removing its winning
 -- source. Our updater only owns the offset. Relinquish that one source
 -- before unregistering it, leaving zoom, pitch and other sources alone.
 local function release()
+    trackedId,allowLead=nil,nil
     if not focus or not focus.inst:IsValid() then return end
     local current=focus.current_focus
     local cam=G.TheCamera
@@ -172,7 +189,7 @@ end
 -- Cancel existing local automation on confirmed entry. Never remove the
 -- third-party components or patch input methods. Avoid repeated stops for
 -- stale task handles left by an incompatible version of an optional mod.
-local stoppedAction,stoppedSelection,stoppedRoute
+local stoppedAction,stoppedSelection,stoppedRoute,staleHighlight
 local function interrupt(obj,key)
     local fn=obj[key]
     if G.type(fn)=="function" then G.pcall(fn,obj) end
@@ -184,11 +201,21 @@ local function stopAutomation(p)
         local action,selection=q.action_thread,q.selection_thread or q.clicked
         local changed=(action and action~=stoppedAction) or (selection and selection~=stoppedSelection)
         stoppedAction,stoppedSelection=action,selection
+        -- RB3 can leave a selected entity after the selection thread ends.
+        -- A left-click entry has value false, so check the key, not the value.
+        local entries=q.selected_ents
+        local selected=G.type(entries)=="table" and G.next(entries)
         if changed then
             interrupt(q,"ClearSelectionThread")
             interrupt(q,"ClearActionThread")
+        end
+        if changed or (selected and selected~=staleHighlight) then
             interrupt(q,"ClearSelectedEntities")
         end
+        -- Allow an immediate reselection, but never retry a stuck entry every tick.
+        staleHighlight=selected and q.selected_ents==entries and entries[selected]~=nil and selected or nil
+    else
+        staleHighlight=nil
     end
     local path=c and c.ngl_pathfollower
     local route=path and path.inst==p and path.in_updating and (path.dest or path.path)
@@ -210,14 +237,14 @@ local function reset(keepNight)
     release()
     owner,focus,target,timer = nil,nil,nil,nil
     if not keepNight then
-        stoppedAction,stoppedSelection,stoppedRoute=nil,nil,nil
+        stoppedAction,stoppedSelection,stoppedRoute,staleHighlight=nil,nil,nil,nil
         updateBar("")
     end
 end
 
-AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump,stamp,slots,creature)
+AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump,stamp,slots,creature,vitals)
     if id=="" or owner~=G.ThePlayer then
-        stoppedAction,stoppedSelection,stoppedRoute=nil,nil,nil
+        stoppedAction,stoppedSelection,stoppedRoute,staleHighlight=nil,nil,nil,nil
         automatic=false
         clearNight()
     end
@@ -225,9 +252,9 @@ AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump,stamp,slots,creature
     canResume=G.string.sub(id,1,1)=="@" and #id>1
     viewStamp=stamp
     local free = G.string.sub(id,1,1)=="@"
-    updateBar(id,roam,jump,stamp,slots,creature)
+    updateBar(id,roam,jump,stamp,slots,creature,vitals)
     if msg~="" and G.ChatHistory then G.ChatHistory:OnSystemMessage("[观战] "..msg) end
-    if id~="" and not free and owner and owner==G.ThePlayer and target and target.userid==id and target:IsValid()
+    if id~="" and not free and owner and owner==G.ThePlayer and target and trackedId==id and target.userid==id and target:IsValid()
         and focus and focus.inst:IsValid() and cameraRoam==roam then return end
     reset(true)
     if id == "" or not G.ThePlayer then return end
@@ -268,6 +295,11 @@ AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump,stamp,slots,creature
             focus,target=nil,nil
         end
         if free then
+            -- Only read the native preference on the control tick. Never change
+            -- the profile or switch the character's movement predictor.
+            local profile=G.Profile
+            allowLead=not (profile and profile.GetMovementPredictionEnabled)
+                or profile:GetMovementPredictionEnabled()~=false
             missingSince=nil
             if owner.Transform and (focus~=f or target~=owner) then
                 focus,target=f,owner

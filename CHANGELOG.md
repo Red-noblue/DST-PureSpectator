@@ -1,5 +1,25 @@
 # Changelog · 更新记录
 
+## 0.8.0-beta.1 · Public beta · 公开测试版
+
+- Use native icons and flag target health at 30% or below. 状态卡使用原生图标，目标生命不高于 30% 时显示静默提醒。
+- Drag the spectator toolbar between top and bottom docks. 标准模式下拖动「移」可上下停靠，客户端记住方向，可从个人面板恢复顶部。
+- Keep target stats on the second toolbar row with a translucent backdrop. 目标状态移至操作栏第二行，增加半透明深色底。
+- Add optional target percentages with per-shard access control. 目标状态卡默认关闭，服主可仅开放生命或开放生命、饥饿和理智。
+- Add session-local standard and cinematic spectator layouts with independent toolbar collapse. Restore the standard HUD from the personal panel. 新增[沉浸式观战](docs/immersive-080.md)，可在悬浮栏直接切换标准和电影模式，独立收起操作栏，在「我的观战」恢复标准界面。
+
+## 0.7.1-rc1 · Unreleased candidate · 未发布候选版
+
+- Respect the native prediction setting for free-camera lead. Discard stale camera writes on exit. 自由观战时尊重原生延迟补偿偏好，退出后丢弃本帧尚未完成的观战镜头写入。
+- Freeze tracking on identity mismatch and reuse the target position within a camera frame. 目标身份变化时停止旧镜头更新，同帧复用坐标并保留其他模组的偏移回调契约。
+- Read the hull centre once per direct boat tracking update. 直接跟船时每次更新只读取一次船心坐标，仍会重新检查相邻船只和禁区。
+- Keep session durations running across tab switches and pagination. 观战管理计时从收到名单起算，延迟打开、翻页和弹窗返回后都补上经过的时间。
+- Sample the game clock once per panel request and once per visible timer frame. 管理面板的计时项共用时间采样，同一秒内无需重复更新文本。
+- Clear lingering ActionQueue RB3 highlights on confirmed spectating even after its selection thread ends. 确认观战后清除 ActionQueue RB3 遗留的物品高亮，覆盖框选线程已结束的情况。
+- Skip departed players when resolving targets and panel entries. 同账号重新加入后，已离场的旧角色不再遮挡新角色。
+- Preserve the return point when observation ends inside a save hook. 保存途中结束观战仍写入归位坐标。
+- Cancel the follow timer on direct entity removal. 角色被直接移除时主动取消跟随任务。
+
 ## 0.7.0-rc1 · Workshop Beta · 工坊公开测试版
 
 - [Installation, controls and rollback · 安装、操作和回退](docs/rc1-070.md)

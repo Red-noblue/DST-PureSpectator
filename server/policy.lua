@@ -5,11 +5,11 @@ local speed = GetModConfigData("speed")
 local defaults = {
     access = access == false and "all" or access == true and "admin" or "grant",
     speed = (speed == 6 or speed == 15) and speed or 10,
-    roam = true, ocean = true, jump = true, limit = 0, notify = false,
+    roam = true, ocean = true, jump = true, limit = 0, notify = false, vitals = "off",
 }
 local choices = {
     access={"grant","all","admin"}, speed={6,10,15}, limit={0,1,2,3,4,5,6,8,10,12,16,32},
-    roam={true,false}, ocean={true,false}, jump={true,false}, notify={false,true},
+    roam={true,false}, ocean={true,false}, jump={true,false}, notify={false,true}, vitals={"off","health","full"},
 }
 local function valid(k,v)
     for _,option in G.ipairs(choices[k] or {}) do
@@ -17,7 +17,7 @@ local function valid(k,v)
     end
     return false
 end
-for _,key in G.ipairs({"roam","ocean","jump","limit","notify"}) do
+for _,key in G.ipairs({"roam","ocean","jump","limit","notify","vitals"}) do
     local value=GetModConfigData(key)
     if valid(key,value) then defaults[key]=value end
 end
@@ -70,8 +70,16 @@ local function grant(p)
     if temporary[p] == p.userid then return "temp" end
     return "none"
 end
+local function allowedForRole(p,level)
+    return rules.access=="all" or level>0 or (rules.access=="grant" and grant(p)~="none")
+end
 local function can(p)
-    return rules.access=="all" or rank(p)>0 or (rules.access=="grant" and grant(p)~="none")
+    return rules.access=="all" or allowedForRole(p,rank(p))
+end
+-- Reuse the result only inside this read. Actions always check current access.
+local function panelAccess(p)
+    local level=rank(p)
+    return level,allowedForRole(p,level)
 end
 local function change(actor,p,op)
     local a,b = rank(actor),rank(p)
@@ -90,7 +98,7 @@ local function change(actor,p,op)
     return true
 end
 -- One bounded ASCII token per settings form, independent of RPC vararg limits.
-local fields={"access","roam","ocean","jump","speed","limit","notify"}
+local fields={"access","roam","ocean","jump","speed","limit","notify","vitals"}
 local function pack(draft)
     local chars={}
     for i,key in G.ipairs(fields) do
@@ -133,6 +141,6 @@ local function samePanel(old,data)
     return true
 end
 
-PSSPolicy = {samePanel=samePanel,restoreDefaults=restoreDefaults,fields=fields,pack=pack,rank=rank, can=can, grant=grant, change=change, configure=configure,
+PSSPolicy = {panelAccess=panelAccess,samePanel=samePanel,restoreDefaults=restoreDefaults,fields=fields,pack=pack,rank=rank, can=can, grant=grant, change=change, configure=configure,
     rules=rules, defaults=defaults, choices=choices, version=function() return revision end,
     forget=function(p) temporary[p]=nil end}

@@ -70,7 +70,16 @@ act("watch","b")
 -- Check distance to the hull centre, not the offset on the far side.
 act("creature",boat)
 assert(kind=="boat" and p.x==126)
+local reads=0
+local originalPosition=boat.Transform.GetWorldPosition
+function boat.Transform:GetWorldPosition()
+    reads=reads+1
+    return originalPosition(self)
+end
 for i=1,100 do boat.x=boat.x+1 p:update() assert(p.x==boat.x+6) end
+assert(reads==100,"expected one hull position read per tick, got "..reads)
+boat.Transform.GetWorldPosition=originalPosition
+print("PASS moving hull uses one fresh centre per tick")
 boat.dead=true
 p:update()
 assert(kind=="" and p.update and p.x==226)

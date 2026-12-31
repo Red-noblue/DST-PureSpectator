@@ -4,62 +4,65 @@
 
 **[Subscribe on Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3864144182)** · [简体中文](README.zh-CN.md) · [Report a bug or request a feature](https://github.com/Red-noblue/DST-PureSpectator/issues/new/choose) · [Contribute](CONTRIBUTING.md)
 
-Watch a teammate sail, explore or fight a boss in **Don't Starve Together** while your character stays alive. Follow a player on the same shard, move freely, then return to your starting point.
+Watch your friends fight Dragonfly or sail out to sea in **Don’t Starve Together** without dying first. Follow a teammate, find your own camera angle, or stay on shore and watch the boat come in. When you exit, you return to your starting point. If it’s no longer safe, the server looks for land nearby.
 
-**[0.7.0-rc1 Beta](https://github.com/Red-noblue/DST-PureSpectator/releases/tag/v0.7.0-rc1)** · Back up the world before upgrading. Update and restart all shards together.
+## Your first session
 
-Open the panel with Tab or `/obpanel`. Pick a same-shard target or roam solo. Jumping in free mode keeps you in free mode. Resume follow to stay with a target. The compact HUD supports switching, collapsing and exiting.
+**Hosting?** Subscribe and enable Pure Spectator under **Server Mods**. Everyone loads the same Workshop item. No separate client mod or Global Positions required. Admins grant access by default. If everyone is happy to be watched, set **Access** to **Everyone**.
 
-Spectator managers can stop ordinary sessions and manage access. Only native admins can appoint managers or save settings. Temporary access ends on disconnect or shard change. Persistent grants, managers and settings follow each shard’s world saves and rollbacks. Lowering capacity only affects new sessions.
+The in-game panel uses Chinese labels. Here’s what to click.
 
-The host enables one server mod with built-in camera controls. No separate client mod or Global Positions dependency.
+1. Stand on safe ground, out of combat. Put away your light and clear your cursor.
+2. Press **Tab → 观战面板** or type `/obpanel` in chat. Open **我的观战** and click **跟随** under a friend’s name.
+3. Choose **退出观战** on the toolbar to return. The same button is available in **我的观战** if the toolbar is hidden.
 
-### 0.7.0-rc1 · Release candidate
+## Find your angle
 
-[Installation, controls and rollback](docs/rc1-070.md) · The Workshop and the GitHub mod ZIP contain the same five Lua files.
-
-Use the same five files from `server/` on each test node. Back up the world before switching builds. A mod that replaces a map publisher can end a session. If the original landing point becomes unsafe, the server looks for nearby land. [Test notes and limitations](docs/acceptance-070.md)
-
-Hosting and dedicated servers share seven settings. A native admin can restore the current shard’s launch settings without removing grants or managers. The default view uses the game’s own lighting.
-
-In free mode, use the floating bar to save, recall or overwrite up to three positions. Both roaming and jumping must be enabled. Exiting clears all slots.
-
-Open the native scoreboard (default Tab) or use `/obpanel`. Movement, rotation and zoom follow your game controls. The Shift shortcuts listed below start **off** in 0.7.0. Enable them for this world session from the personal panel if needed. Leave them off when another mod uses Shift or arrow keys.
-
-Use the target picker on the floating bar to follow a creature or wooden boat. Each page shows up to three candidates with screen side and approximate distance. Reopen to refresh. Moving changes your view without steering the creature. Use Resume Follow to return to the original player if available. Optional Shift+F selects under the pointer. Boat tracking requires ocean travel and keeps the observer off the deck. Use the nearby target button to select the closest supported on-screen candidate within 20 units. The night button cycles through off, automatic, and always on. Automatic mode samples light twice per second. These experimental features still need multiplayer validation.
-
-When spectating starts, the mod interrupts active ActionQueue RB3 jobs and selections and Auto Walking routes on your client. Exit spectator mode and start a new task to continue. Cancelled work is not replayed. Neither mod is required.
-
-```lua
-configuration_options = {
-    admins = "grant", roam = true, ocean = true, jump = true,
-    speed = 10, limit = 0, notify = false,
-},
-```
-
-![Server settings with example values, shown in Chinese](assets/settings-060.png)
-
-## Get started
-
-Back up your world. Subscribe using the link above, then enable **Pure Spectator** under Server Mods when hosting. For dedicated servers, see [host settings](docs/hosting.md).
-
-By default an admin grants access from the Tab player menu. Start alive on land. Following requires a player on the same shard. Put away light sources and leave combat first. Chat and menus can intercept keys.
-
-**Default controls** (Shift combinations require opt-in)
-
-| Keys | Action |
+| To… | Try this |
 | --- | --- |
-| Shift + ↑ | Start watching or return to the starting point |
+| Watch a fight from the side | Use your movement keys to roam if allowed. Rotate and zoom as usual. Select **恢复跟随** to catch up. |
+| Record without the inventory bar | Choose **电影模式** to hide inventory, personal stats and crafting. Chat and names stay visible. Move the pointer to the top edge and choose **标准界面** to switch back. |
+| Make room on screen | Drag **移** to dock the standard toolbar at the top or bottom. The game remembers your choice. Tap **–** to collapse it. |
+| Check a teammate’s health | Ask the host to enable **Target stats**, then select **目标状态** while following. Sharing defaults to off. Hosts can share health alone or include hunger and sanity. A red exclamation mark appears at 30% health or below. |
+| Watch at night | Cycle night vision between off, automatic and always on. Spectator night vision ends when you exit. |
+
+### Creatures, boats and saved viewpoints
+
+Choose **选择目标** to browse nearby creatures and boats. **附近目标** picks the nearest supported target on screen within 20 units. Movement changes the framing without controlling the creature. Boat tracking requires ocean movement.
+
+Switching between camp and the docks? With roaming and teleport enabled, select **机位** in free view to save up to three viewpoints. They clear when you exit and never change your return point.
+
+## If something feels stuck
+
+**A friend is missing from the list.** You both need to be on the same shard. You can’t follow someone into the caves from the surface. If your target leaves, the camera may stay behind in free view. Choose **退出观战** to regain control of your character.
+
+**You have permission but can’t start.** Stand on safe ground, finish combat, put away light sources and clear your cursor. Followers, hound warnings and certain arenas can also block spectating. If Resume Follow doesn’t respond after several quick switches, wait a moment and try again.
+
+**What happens to your character?** The server hides and moves your character to load the scene around the camera. Normal hunger drain and character controls pause. You still use a player slot and can wake nearby areas. Other mods may share your position or map. Restart any ActionQueue RB3 queue or Auto Walking route after you exit.
+
+<details>
+<summary>Optional shortcuts and mod conflicts</summary>
+
+Movement, rotation and zoom use your game settings. The shortcuts below start off. Enable them in **我的观战** for this session. Stick with the buttons if you already use Shift for queued actions or the arrow keys with Aerial View.
+
+| Shortcut | Action |
+| --- | --- |
+| Shift + ↑ | Start or stop spectating |
 | Shift + ← / → | Switch players |
-| WASD | Leave follow mode and roam |
-| Shift + Space | Return to the selected player and follow |
+| Shift + Space | Resume following |
 | Shift + F | Select a supported target under the pointer |
-| Q / E | Rotate the camera |
 
-## What changes in the world?
+</details>
 
-The server moves your hidden character near the target so the game can stream nearby entities. Normal hunger drain pauses and character controls are disabled. Followers, lights and hound warnings can prevent or end a session. Some arenas are off limits. Observers still occupy player slots and may wake areas or interact with other mods. Tell players before enabling access.
+<details>
+<summary>Permissions for hosts and moderators</summary>
 
-A game client and an isolated server with an AI target covered panel use, teleportation, sailing, sinking and return. Two scripted game clients tested reconnects and 3,610 seconds of continuous following. One rapid resume timed out. If still roaming, wait briefly and retry or exit. Full boss encounters and manual multiplayer testing are still pending. [Test checklist](CONTRIBUTING.md).
+Spectator managers can grant or revoke access and stop a regular player’s session. Only game admins can appoint managers or save settings. Temporary grants expire on disconnect or shard change. Persistent grants, appointments and settings roll back with the shard save. Lowering the spectator cap only affects new sessions.
 
-[Changelog](CHANGELOG.md) · [MIT license](LICENSE) · Community project by Red-noblue. Game files are not included.
+</details>
+
+## Installation and updates
+
+Windows is the primary test platform. On macOS, use the Workshop. Back up your world and update and restart all shards together. For manual installs, use the same version on the server and every client. Disable duplicate Workshop copies.
+
+[Dedicated servers](docs/hosting.md) · [Download](https://github.com/Red-noblue/DST-PureSpectator/releases/tag/v0.8.0-beta.1) · [Changelog](CHANGELOG.md) · [HUD test notes in Chinese](docs/immersive-080.md) · [MIT license](LICENSE)

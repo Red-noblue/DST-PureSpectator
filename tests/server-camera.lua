@@ -142,6 +142,34 @@ for _,fps in ipairs({30,60,120}) do
 end
 print("PASS native pan, bounded lag, step noise, stop, reversal and teleport")
 
+-- Vary frame time independently of server updates. No new target data
+-- during a packet gap, then catch up to the latest confirmed position.
+for _,fps in ipairs({20,30}) do
+    local cam={x=0,z=0}
+    TheCamera.currentpos,TheCamera.pangain=cam,4
+    x=0
+    rpc("b","") tick()
+    local elapsed,nextPacket,peak=0,0,0
+    local times={.65,1.35,.9,1.1}
+    for i=1,fps*6 do
+        local dt=times[(i-1)%4+1]/fps
+        if i==fps*3 then dt=.23 elseif i==fps*5 then dt=.35 end
+        elapsed=elapsed+dt
+        if elapsed>=nextPacket and (elapsed<1.5 or elapsed>=1.9) then
+            x=6*math.min(elapsed,4)
+            nextPacket=elapsed+(i%2==0 and .07 or .13)
+        end
+        local o=offset(dt,{target=b})
+        local prev=cam.x
+        cam.x=prev+(x+o.x-prev)*math.min(1,dt*TheCamera.pangain)
+        assert(cam.x>=prev-.0001 and cam.x<=x+.0001,"reverse or overshoot at "..i)
+        peak=math.max(peak,x-cam.x)
+    end
+    assert(peak<3 and math.abs(cam.x-24)<.01)
+    print("PASS irregular frames and stalled position stream",fps,peak)
+    rpc("","")
+end
+
 -- Reproduce native focus arbitration and the order SetOffset -> Snap -> pan.
 local fp=TheFocalPoint.components.focalpoint
 local snaps,active=0,nil
@@ -194,6 +222,59 @@ rpc("","") update(active)
 assert(snaps==count)
 ThePlayer.Transform=nil
 print("PASS bounded free lead, stop, higher-priority focus and exit")
+-- The profile belongs to the player, including changes during a session.
+do
+    local enabled=false
+    Profile.GetMovementPredictionEnabled=function() return enabled end
+    Profile.SetMovementPredictionEnabled=error
+    ThePlayer.EnableMovementPrediction=error
+    ThePlayer.Transform=b.Transform
+    local gain=TheCamera.pangain
+    for _,pref in ipairs({false,true,false}) do
+        enabled=pref
+        x=0
+        rpc("@","",true,true) tick()
+        local stale=active
+        x=.25
+        update(active)
+        local native=active.offset
+        -- A neutral wrapper isolates the free-camera lead from the low-pass filter.
+        active.offset=function() return Vector3(0,1.5,0) end
+        x=.5
+        update(active)
+        assert((TheCamera.targetoffset.x>x)==pref,"unexpected free lead")
+        enabled=not pref
+        tick()
+        update(active)
+        if not enabled then assert(TheCamera.targetoffset.x==x,"lead survived opt-out") end
+        active.offset=native
+        rpc("","")
+        local after=TheCamera.targetoffset
+        x=500
+        update(stale)
+        assert(not tick and not fp.current_focus and TheCamera.targetoffset==after)
+        assert(TheCamera.pangain==gain and enabled~=pref)
+    end
+    Profile.GetMovementPredictionEnabled=nil
+    Profile.SetMovementPredictionEnabled=nil
+    ThePlayer.EnableMovementPrediction=nil
+    ThePlayer.Transform=nil
+end
+print("PASS free lead respects prediction opt-out and preserves mid-session changes")
+do
+    rpc("b","") tick()
+    local before=snaps
+    local normal=Vector3(0,1.5,0)
+    active.offset=function()
+        rpc("","")
+        TheCamera.targetoffset=normal
+        return Vector3(100,1.5,0)
+    end
+    x=x+200
+    update(active)
+    assert(not tick and TheCamera.targetoffset==normal and snaps==before,"late write after exit")
+end
+print("PASS exit inside another camera offset callback prevents late write and snap")
 -- Losing the entity must not switch to another user in the roster.
 AllPlayers={b}
 rpc("b","") tick()
@@ -307,6 +388,53 @@ replacement.userid=""
 rpc("","")
 assert(not tick and not fp.current_focus,"empty target ID must not swallow exit")
 print("PASS explicit exit after the target loses its user ID")
+
+-- The network object may still be valid while its player identity changes.
+replacement.userid="b"
+rpc("b","") tick()
+local before=snaps
+local oldOffset=TheCamera.targetoffset
+replacement.userid="new"
+x=x+200
+update(active)
+assert(snaps==before and TheCamera.targetoffset==oldOffset,"camera followed a recycled identity")
+tick()
+rpc("new","") tick()
+assert(snaps==before+1 and active.redirecttarget==replacement)
+rpc("","")
+print("PASS recycled target cannot redirect the camera before explicit selection")
+
+replacement.userid="b"
+local reads=0
+local exp,calls=math.exp,0
+math.exp=function(v) calls=calls+1 return exp(v) end
+local previous=replacement.Transform
+replacement.Transform={GetWorldPosition=function() reads=reads+1 return x,0,0 end}
+rpc("b","") tick()
+reads=0
+for i=1,600 do
+    x=x+math.sin(i*.1)*.2
+    update(active)
+end
+-- One read by the native base fixture and one shared by our two calculations.
+assert(reads==1200,"duplicate coordinate reads: "..reads)
+assert(calls==1,"fixed frame step should reuse the coefficient")
+active.updater.UpdateFn(1/30,active,ThePlayer,0)
+assert(calls==2,"frame step change must refresh the coefficient")
+math.exp=exp
+print("PASS fixed-step coefficient reuse and refresh on frame interval change")
+local wrapped=active.offset
+local wrappedCalls=0
+active.offset=function(...)
+    assert(select("#",...)==2)
+    wrappedCalls=wrappedCalls+1
+    return wrapped(...)
+end
+update(active)
+assert(wrappedCalls==1)
+rpc("","")
+replacement.Transform=previous
+print("PASS 600 moving camera frames share only the current frame sample")
 
 local missingId,missingStamp
 function SendModRPCToServer(_,op,id,stamp)
@@ -587,3 +715,27 @@ for i=1,1000 do
     assert(not tick and not fp.current_focus and resumed==i and stops==i)
 end
 print("PASS 1000 automation, delayed timeout, replacement and exit cycles")
+
+-- RB3 keeps selected entities highlighted even when there is no active thread.
+local savedQueue=c.actionqueuer
+local stone={}
+local clears=0
+local idle={inst=ThePlayer,selected_ents={[stone]=false},
+    ClearSelectedEntities=function(self) clears=clears+1 self.selected_ents={} end,
+    ClearSelectionThread=function() error("no selection thread") end}
+c.actionqueuer=idle
+rpc("@","",true,true,"73:1")
+assert(clears==1 and not next(idle.selected_ents),"idle RB3 highlight survived entry")
+idle.selected_ents[stone]=false
+tick()
+assert(clears==2)
+idle.ClearSelectedEntities=function() clears=clears+1 error("unsupported") end
+idle.selected_ents[stone]=true
+tick() tick()
+assert(clears==3)
+idle.inst={}
+idle.selected_ents={[{}]=true}
+tick() assert(clears==3)
+rpc("","")
+c.actionqueuer=savedQueue
+print("PASS idle RB3 selections, immediate reselection and stale cleanup failure")

@@ -33,7 +33,11 @@ local function player(id,x)
         entity={IsVisible=yes,GetParent=no},ClearBufferedAction=noop,
         HasTag=function(s,k) return s[k] end,AddTag=function(s,k) s[k]=true end,
         RemoveTag=function(s,k) s[k]=nil end,events={},ListenForEvent=function(s,k,f) s.events[k]=f end,
-        OnDespawn=noop,Hide=noop,Show=noop,GetSaveRecord=function(s) return {x=s.x,puid=1},"refs" end}
+        OnDespawn=noop,Hide=noop,Show=noop,GetSaveRecord=function(s,hook)
+            local record={x=s.x,puid=1}
+            if type(hook)=="function" then hook() end
+            return record,"refs"
+        end}
     p.Transform={GetWorldPosition=function() return p.x,0,0 end}
     p.Physics={Teleport=function(_,v) p.x=v p.warps=(p.warps or 0)+1 end,Stop=noop,SetActive=noop}
     p.components={health={IsInvincible=function(s) return s.invincible end,SetInvincible=function(s,v) s.invincible=v end},
@@ -189,7 +193,7 @@ local function act(actor,...)
 end
 local function version() return PSSPolicy.version() end
 local function save(actor,v,access,roam,limit,speed)
-    local token=PSSPolicy.pack({access=access,roam=roam,ocean=true,jump=true,speed=speed or 10,limit=limit,notify=false})
+    local token=PSSPolicy.pack({access=access,roam=roam,ocean=true,jump=true,speed=speed or 10,limit=limit,notify=false,vitals="off"})
     edit(actor,"save",token,v)
 end
 local other=player("other",90)
@@ -519,7 +523,7 @@ assert(other.x==500 and calls==1)
 m.IsPassableAtPoint=yes
 act(other,"free")
 assert(other.update)
-local token=PSSPolicy.pack({access="admin",roam=true,ocean=true,jump=true,speed=10,limit=0,notify=false})
+local token=PSSPolicy.pack({access="admin",roam=true,ocean=true,jump=true,speed=10,limit=0,notify=false,vitals="off"})
 panel(host,"save",token,version())
 assert(not other.update and other.x==500)
 print("PASS cached emergency spawn and immediate rule revocation before next scan")
@@ -593,3 +597,49 @@ do
     assert(not p.update and p.x==20 and not p.pss_watching and not p.noplayerindicator)
 end
 print("PASS coalesced free/resume requests allow retry or immediate safe exit")
+
+do
+    local make,act,read,advance=assert(loadfile("tests/server-state.lua"))("benchmark")
+    local viewer,t=make("viewer",0),make("target",100)
+    AllPlayers={viewer,t}
+    local token,packet
+    function GetClientModRPC(_,name) return name end
+    function SendModRPCToClient(method,recipient,...)
+        assert(recipient=="viewer")
+        if method=="state" then token=select(5,...)
+        elseif method=="vitals" then packet={...} end
+    end
+    act(viewer,"watch","target")
+    assert(token and token~="")
+    local calls=0
+    t.components.health.GetPercent=function() return .774 end
+    t.components.hunger.GetPercent=function() calls=calls+1 return .6 end
+    read(viewer,"vitals",token,1)
+    assert(not packet and PSSPolicy.rules.vitals=="off")
+    PSSPolicy.rules.vitals="health"
+    read(viewer,"vitals","bad",1)
+    assert(not packet)
+    read(viewer,"vitals",token,2)
+    assert(packet[1]==token and packet[2]==2 and packet[3]==77 and packet[4]==-1 and packet[5]==-1 and calls==0)
+    packet=nil
+    read(viewer,"vitals",token,3)
+    assert(not packet)
+    advance(1)
+    PSSPolicy.rules.vitals="full"
+    read(viewer,"vitals",token,4)
+    assert(packet[4]==60 and packet[5]==-1 and calls==1)
+    packet=nil
+    advance(1)
+    t.userid="replacement"
+    read(viewer,"vitals",token,5)
+    assert(not packet)
+    advance(1)
+    t.userid="target"
+    PSSPolicy.rules.access="admin"
+    read(viewer,"vitals",token,6)
+    assert(not packet)
+    act(viewer,"exit")
+    read(viewer,"vitals",token,7)
+    assert(not packet and calls==1)
+    print("PASS private target stats, missing component, server throttling, identity and permission checks")
+end

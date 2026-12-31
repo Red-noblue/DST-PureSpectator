@@ -6,7 +6,7 @@ local rules = policy.rules
 local serial = 0
 local sessions = {}
 local function reply(p, id, msg, stamp, slots, creature)
-    SendModRPCToClient(GetClientModRPC(ns, "state"), p.userid, id or "", msg, rules.roam, rules.jump, stamp or "", slots or "", creature or "")
+    SendModRPCToClient(GetClientModRPC(ns, "state"), p.userid, id or "", msg, rules.roam, rules.jump, stamp or "", slots or "", creature or "", rules.vitals)
 end
 
 -- Separate feedback from camera state: notices must never reset a live view.
@@ -17,8 +17,13 @@ local function notice(p,msg)
     SendModRPCToClient(GetClientModRPC(ns,"notice"),p.userid,msg)
 end
 
+local function connected(p)
+    return p and p:IsValid() and not p._despawning and not p._pss_departed
+        and p.userid and p.userid ~= ""
+end
+
 local function alive(p)
-    return p and p:IsValid() and not p._despawning and p.userid and p.userid ~= ""
+    return connected(p)
         and p.components.health and not G.IsEntityDeadOrGhost(p)
 end
 
@@ -97,6 +102,18 @@ local function guarded(x,z,px,pz,observer)
     return ox,oz
 end
 
+-- Reuse only the centre sampled in this call. A moving hull or another
+-- boat can invalidate any candidate on the next tick.
+local function offDeck(boat,bx,bz)
+    local platform = boat.components.walkableplatform
+    local radius = (platform and platform.platform_radius or 4) + 2
+    for i=0,7 do
+        local angle = i * G.math.pi / 4
+        local px,pz = bx+radius*G.math.cos(angle),bz+radius*G.math.sin(angle)
+        if safePoint(px,pz) then return px,pz end
+    end
+end
+
 local function position(t)
     local x,_,z = t.Transform:GetWorldPosition()
     if not allowed(x,z) then return end
@@ -105,13 +122,7 @@ local function position(t)
     if not boat then return x,z end
     -- Keep the network origin off the passenger list. Camera stays on target.
     local bx,_,bz = boat.Transform:GetWorldPosition()
-    local platform = boat.components.walkableplatform
-    local radius = (platform and platform.platform_radius or 4) + 2
-    for i=0,7 do
-        local angle = i * G.math.pi / 4
-        local px,pz = bx+radius*G.math.cos(angle),bz+radius*G.math.sin(angle)
-        if allowed(px,pz) and not m:GetPlatformAtPoint(px,pz) then return px,pz end
-    end
+    return offDeck(boat,bx,bz)
 end
 
 local function inTransit(sg)
@@ -124,7 +135,7 @@ local function inTransit(sg)
 end
 
 local function targetPoint(p,following)
-    if alive(p) and not p._pss_departed and not sessions[p] and not p:HasTag("pss_watching")
+    if alive(p) and not sessions[p] and not p:HasTag("pss_watching")
         and (p.entity:IsVisible() or (following and inTransit(p.sg))) then
         return position(p)
     end
@@ -419,7 +430,8 @@ local function creaturePoint(p,v)
         if not rules.ocean or not v.components.walkableplatform or not v.components.hullhealth
             or not map:IsOceanAtPoint(x,0,z,true) or map:GetPlatformAtPoint(x,z)~=v
             or conflict(nearby(x,z),x,z,p) then return end
-        local bx,bz=position(v)
+        if not allowed(x,z) then return end
+        local bx,bz=offDeck(v,x,z)
         if bx and not conflict(nearby(bx,bz),bx,bz,p) then return bx,bz,x,z end
         return
     end
@@ -630,7 +642,7 @@ end
 local function find(id)
     if G.type(id)~="string" or id=="" then return end
     for _,p in G.ipairs(G.AllPlayers) do
-        if p.userid==id and p:IsValid() and not p._despawning then return p end
+        if p.userid==id and connected(p) then return p end
     end
 end
 
@@ -769,8 +781,10 @@ AddPlayerPostInit(function(p)
     -- Serialize the return point even for snapshots taken during a session.
     local save = p.GetSaveRecord
     p.GetSaveRecord = function(inst,...)
-        local record,refs = save(inst,...)
+        -- A component save hook may end observation after coordinates were captured.
         local s = sessions[inst]
+        local record,refs = save(inst,...)
+        s = s or sessions[inst]
         if s then
             record.x,record.y,record.z = returnPoint(s)
             record.puid,record.rx,record.ry,record.rz = nil,nil,nil,nil
@@ -794,23 +808,30 @@ AddPlayerPostInit(function(p)
     end)
     p:ListenForEvent("death",died)
     p:ListenForEvent("ms_becameghost",died)
-    p:ListenForEvent("onremove",function(inst) sessions[inst] = nil policy.forget(inst) end)
+    p:ListenForEvent("onremove",function(inst)
+        -- Removal can bypass OnDespawn. Do not touch components during teardown.
+        inst._pss_departed=true
+        local s=sessions[inst]
+        sessions[inst]=nil
+        policy.forget(inst)
+        if s and s.task then G.pcall(s.task.Cancel,s.task) end
+    end)
 end)
 
 local receipt=0
-local function snapshot(p,ack)
-    local level = policy.rank(p)
+local function snapshot(p,ack,now)
+    local level,can = policy.panelAccess(p)
     local data = {rank=level, version=policy.version(), rules=rules, rows={},
-        can=policy.can(p), cave=G.TheWorld:HasTag("cave"), active=sessions[p]~=nil}
+        can=can, cave=G.TheWorld:HasTag("cave"), active=sessions[p]~=nil}
     for _,v in G.ipairs(G.AllPlayers) do
-        if v.userid and v.userid~="" and v:IsValid() and not v._despawning then
+        if connected(v) then
             local row = {id=v.userid,available=v~=p and eligible(v) or false}
             if level>0 then
-                row.rank,row.grant = policy.rank(v),policy.grant(v)
+                row.rank,row.grant = v==p and level or policy.rank(v),policy.grant(v)
                 local s=sessions[v]
                 if s then
                     row.serial,row.free=s.serial,s.free
-                    row.elapsed=G.math.floor(G.GetTime()-s.started)
+                    row.elapsed=G.math.floor(now-s.started)
                     row.target=s.target and s.target.userid
                 end
             end
@@ -821,7 +842,6 @@ local function snapshot(p,ack)
     -- Always rebuild visibility and permissions. Skip encoding only when this
     -- player acknowledged this very snapshot. No client can opt out of checks.
     local last=p._pss_panel
-    local now=G.GetTime()
     if last and ack==last.data.receipt and now<last.expires
         and policy.samePanel(last.data,data) then return end
     receipt=receipt+1
@@ -841,9 +861,34 @@ local function roleChange(actor,p,op)
     return true
 end
 
+-- Resolve only the current server-owned target. The client cannot select a
+-- user to query, or request a wider scope than the shard permits.
+local function percent(component)
+    if not (component and component.GetPercent) then return -1 end
+    local ok,v=G.pcall(component.GetPercent,component)
+    if not ok or G.type(v)~="number" or v~=v then return -1 end
+    return G.math.floor(G.math.max(0,G.math.min(1,v))*100+.5)
+end
+local function readVitals(p,stamp,seq,now)
+    local s=sessions[p]
+    if not s or s.free or s.creature or not s.stamp or stamp~=s.stamp
+        or (rules.vitals~="health" and rules.vitals~="full")
+        or G.type(seq)~="number" or seq<1 or seq>2147483647 or seq%1~=0
+        or (s.nextVitals and now<s.nextVitals) then return end
+    s.nextVitals=now+.9
+    local t=s.target
+    if not t or t==p or t.userid~=s.viewId or not alive(p) or not policy.can(p)
+        or lostTarget(t) or not eligible(t) then return end
+    local c=t.components
+    local full=rules.vitals=="full"
+    SendModRPCToClient(GetClientModRPC(ns,"vitals"),p.userid,stamp,seq,percent(c.health),
+        full and percent(c.hunger) or -1,full and percent(c.sanity) or -1)
+end
+
 AddModRPCHandler(ns,"panel",function(p,op,id,version)
-    if not p or not p.userid or p._despawning then return end
+    if not connected(p) then return end
     local now=G.GetTime()
+    if op=="vitals" then return readVitals(p,id,version,now) end
     if op=="close" then
         if p._pss_panel and id==p._pss_panel.data.receipt then p._pss_panel=nil end
         return
@@ -851,7 +896,7 @@ AddModRPCHandler(ns,"panel",function(p,op,id,version)
     if op=="read" then
         if p._pss_read and now<p._pss_read then return end
         p._pss_read=now+.2
-        return snapshot(p,id)
+        return snapshot(p,id,now)
     end
     if p._pss_edit and now<p._pss_edit then return end
     p._pss_edit=now+.2
@@ -873,7 +918,7 @@ AddModRPCHandler(ns,"panel",function(p,op,id,version)
     elseif not (version==policy.version() and roleChange(p,v,op)) then
         notice(p,"操作未生效，请核对权限、玩家和最新设置")
     end
-    snapshot(p)
+    snapshot(p,nil,now)
 end)
 
 for _,entry in G.ipairs({{"oballow","授予观战 / Grant","temp"},{"obdeny","撤销观战 / Revoke","revoke"}}) do
@@ -884,9 +929,9 @@ for _,entry in G.ipairs({{"oballow","授予观战 / Grant","temp"},{"obdeny","�
         confirm=true,slash=true,vote=false,cantargetadmin=false,cantargetself=false,
         params={"user"},hasaccessfn=function() return rules.access=="grant" end,
         serverfn=function(params,caller)
-            if not caller or policy.rank(caller)~=2 then return end
+            if not connected(caller) or policy.rank(caller)~=2 then return end
             local p=G.UserToPlayer(params.user)
-            if not p or p._despawning or not p:IsValid() then return end
+            if not connected(p) then return end
             if p and op=="temp" and policy.grant(p)=="long" then return end
             roleChange(caller,p,op)
         end,
