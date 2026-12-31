@@ -60,7 +60,12 @@ local function find(w,str)
         if hit then return hit end
     end
 end
-package.loaded["widgets/redux/templates"]={ScreenRoot=W,CurlyWindow=function(x,y) assert(x==940*(5/6) and y==425) return W() end,BackgroundTint=W,StandardButton=button}
+package.loaded["widgets/redux/templates"]={ScreenRoot=W,CurlyWindow=function(x,y,title)
+    assert(x==940*(5/6) and y==425 and title==nil)
+    local w=W()
+    w.top_crown_fg,w.top_crown_bg,w.bottom_crown=W(),W(),W()
+    return w
+end,BackgroundTint=W,StandardButton=button}
 for _,s in ipairs({"widget","screen","text","playerbadge","image"}) do package.loaded["widgets/"..s]=W end
 package.loaded["screens/redux/popupdialog"]=function(_,_,buttons) return {accept=buttons[1].cb,cancel=buttons[2].cb} end
 local hud={HasInputFocus=noop,controls={top_root=W()}}
@@ -98,6 +103,9 @@ assert(eye.hidden)
 assert(board.pssOpen.x==-190 and board.pssOpen.y==178)
 board.pssOpen.click()
 assert(math.abs(current.root.children[1].scale-.94*5/6)<.0001)
+local trim=current.root.children[1]
+assert(trim.top_crown_fg.hidden and trim.top_crown_bg.hidden and trim.bottom_crown:IsVisible())
+assert(current.heading.parent==current.root and current.heading:IsVisible())
 local data={rank=0,can=true,version=1,rules=PSSPolicy.rules,rows={{id="one",available=true}}}
 handlers.panel(data)
 local enabled=false

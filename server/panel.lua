@@ -145,8 +145,14 @@ local Panel=G.Class(Screen,function(self)
     self.root=self:AddChild(T.ScreenRoot())
     -- NineSlice:SetScale only resizes the trim. Resize the center separately.
     local scale=5/6
-    local window=add(self.root,T.CurlyWindow(940*scale,510*scale,"观战面板"),0,-14*scale)
+    local window=add(self.root,T.CurlyWindow(940*scale,510*scale),0,-14*scale)
     window:SetScale(.94*scale)
+    -- The native title is parented to the upper ornament. Keep it independent
+    -- so the scaled crown cannot leave a strip above the heading.
+    if window.top_crown_fg then window.top_crown_fg:Hide() end
+    if window.top_crown_bg then window.top_crown_bg:Hide() end
+    self.heading=add(self.root,Text(G.HEADERFONT or G.UIFONT,32,"观战面板"),0,218)
+    self.heading:SetColour(1,.96,.85,1)
     self.body=add(self.root,Widget("PSSBody"),0,0)
     self.page,self.offset,self.refresh=1,0,2
     self.closeButton=button(self.root,"×",395,200,48,function() self:Close() end)
