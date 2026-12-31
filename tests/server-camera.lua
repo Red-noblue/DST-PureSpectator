@@ -28,7 +28,8 @@ TheFocalPoint={components={focalpoint={inst={IsValid=yes},StartFocusSource=funct
     StopFocusSource=function() focus=nil end}}}
 function GetModRPC(_,k) return k end
 function SendModRPCToServer(k,s,z) if k=="move" then move={s,z} else step=s end end
-function AddClientModRPCHandler(_,_,f) rpc=f end
+local handlers={}
+function AddClientModRPCHandler(_,key,f) handlers[key]=f if key=="state" then rpc=f end end
 dofile("server/camera.lua")
 for _,n in ipairs({3,4,5,6,13}) do key[n]() end
 assert(not step and not PSSShortcuts.enabled())
@@ -508,10 +509,12 @@ rpc("b","") tick()
 v.forcenightvision=true
 PSSNight.toggle()
 assert(not PSSNight.active() and v.forcenightvision)
+PSSNight.cycle()
 v.forcenightvision=false
 v.overridecctable={}
 PSSNight.toggle()
 assert(not PSSNight.active() and v.overridecctable)
+PSSNight.cycle()
 v.overridecctable=nil
 PSSNight.toggle()
 assert(PSSNight.active())
@@ -567,12 +570,14 @@ local light=1
 ThePlayer.LightWatcher={GetLightValue=function() return light end}
 ThePlayer.components.playervision=v
 rpc("@b","",true,true,"5:1")
+assert(PSSNight.label()=="原生视野")
+handlers.sight("old",1) assert(not PSSNight.active())
+handlers.sight("5:1",1) assert(PSSNight.active())
 PSSNight.cycle()
-assert(PSSNight.label()=="自动夜视" and not PSSNight.active())
-light=.05 now=now+1 tick() assert(PSSNight.active())
-light=.15 now=now+1 tick() assert(PSSNight.active())
-light=.5 now=now+1 tick() assert(not PSSNight.active())
-PSSNight.cycle() assert(PSSNight.active())
+assert(PSSNight.label()=="完全视野")
+PSSNight.adjust(-3) assert(PSSNight.brightness()==20)
+PSSNight.adjust(102) assert(PSSNight.brightness()==100)
+handlers.sight("5:1",0) assert(PSSNight.active())
 PSSNight.cycle() assert(not PSSNight.active())
 entity.prefab="rabbit"
 dist=400.1
@@ -591,22 +596,17 @@ for _,x in ipairs({-1,800,0/0}) do
 end
 PSSNight.cycle()
 rpc("","")
-assert(PSSNight.label()=="夜视关")
+assert(PSSNight.label()=="原生视野")
 PSSNearest() assert(sends==2)
-print("PASS light hysteresis, manual cycle, nearest creature and exit")
-rpc("@b","",true,true,"5:1")
-light=.01 now=now+1
-PSSNight.cycle()
+print("PASS vision switching and nearest creature")
+rpc("b","",true,true,"6:1")
+handlers.sight("6:1",1)
 assert(PSSNight.active())
-light=.6 now=now+.1 tick()
-assert(PSSNight.active())
-now=now+.5 tick()
-assert(not PSSNight.active())
-ThePlayer.LightWatcher=nil
-now=now+1 tick()
+rpc("@b","",true,true,"6:2")
 assert(not PSSNight.active())
 rpc("","")
-print("PASS automatic sampling delay and unavailable sensor")
+print("PASS native vision cleared on detach")
+
 
 rpc("@b","",true,true,"5:1")
 screenX=700
@@ -739,3 +739,31 @@ tick() assert(clears==3)
 rpc("","")
 c.actionqueuer=savedQueue
 print("PASS idle RB3 selections, immediate reselection and stale cleanup failure")
+
+do
+    local original=SendModRPCToServer
+    local sent
+    SendModRPCToServer=function(...) sent={...} end
+    local old=c.playervision
+    c.playervision={HasNightVision=yes,HasGoggleVision=no}
+    handlers.askSight(31)
+    assert(sent[1]=="sight" and sent[2]==31 and sent[3]==1)
+    c.playervision.HasGoggleVision=yes
+    handlers.askSight(32)
+    assert(sent[3]==3)
+    c.playervision=old
+    local rain={prefab="rain",IsValid=yes}
+    local snow={prefab="snow",IsValid=yes}
+    local smoke={prefab="smoke",IsValid=yes}
+    local awake,sleeping={[rain]={},[smoke]={}},{[snow]={}}
+    EmitterManager={awakeEmitters={infiniteLifetimes=awake},sleepingEmitters={infiniteLifetimes=sleeping}}
+    function EmitterManager:Hibernate(fx) sleeping[fx],awake[fx]=awake[fx],nil end
+    function EmitterManager:Wake(fx) awake[fx],sleeping[fx]=sleeping[fx],nil end
+    rpc("@b","",true,true,"10:1")
+    PSSNight.cycle()
+    assert(sleeping[rain] and awake[smoke])
+    rpc("","")
+    assert(awake[rain] and sleeping[snow] and awake[smoke])
+    SendModRPCToServer=original
+    print("PASS client flag packing and precipitation emitter ownership")
+end

@@ -1,5 +1,10 @@
 # Changelog · 更新记录
 
+## Unreleased · 观战视野实验
+
+- 用原生与完全两种视野替换三档夜视。默认进入原生视野，尝试同步目标的夜视与护目镜标志。完全视野可在「设置」调节亮度，退出时清理。本地偏好仅保留到当前游戏实例结束。
+- Development only. Native mode mirrors two target vision flags. Full mode adds a local brightness slider and suppresses selected overlays and weather emitters. See [experiment notes](docs/vision-layers.md).
+
 ## 0.8.0-beta.1 · Public beta · 公开测试版
 
 - Use native icons and flag target health at 30% or below. 状态卡使用原生图标，目标生命不高于 30% 时显示静默提醒。

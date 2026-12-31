@@ -6,8 +6,9 @@ function AddClientModRPCHandler() end
 local request,init,state,panel,worldInit
 local config={admins=false}
 function GetModConfigData(k) return config[k] end
+local sight
 local move,now=nil,1
-function AddModRPCHandler(_,k,fn) if k=="move" then move=fn elseif k=="panel" then panel=fn else request=fn end end
+function AddModRPCHandler(_,k,fn) if k=="sight" then sight=fn elseif k=="move" then move=fn elseif k=="panel" then panel=fn else request=fn end end
 function AddPlayerPostInit(fn) init=fn end
 function GetClientModRPC() return 1 end
 local stamp
@@ -47,6 +48,7 @@ local function player(id,x)
     init(p)
     return p
 end
+if ...=="vision" then return player,request,sight,function(dt) now=now+dt end end
 if ...=="benchmark" then
     return player,request,panel,function(dt) now=now+dt end,move
 end
@@ -642,4 +644,31 @@ do
     read(viewer,"vitals",token,7)
     assert(not packet and calls==1)
     print("PASS private target stats, missing component, server throttling, identity and permission checks")
+end
+
+do
+    local make,act,report,advance=assert(loadfile("tests/server-state.lua"))("vision")
+    local viewer,t=make("v",0),make("t",100)
+    AllPlayers={viewer,t}
+    t.components.playervision={HasNightVision=no,HasGoggleVision=yes}
+    local token,mask,count=nil,nil,0
+    function GetClientModRPC(_,method) return method end
+    function SendModRPCToClient(method,who,a,b)
+        if method=="askSight" then assert(who=="t") token=a end
+        if method=="sight" then assert(who=="v") mask=b count=count+1 end
+    end
+    act(viewer,"watch","t") viewer:update()
+    assert(token and mask==2)
+    report(viewer,token,3)
+    report(t,token+1,3)
+    report(t,token,4)
+    advance(.3) viewer:update()
+    assert(count==1)
+    report(t,token,0)
+    report(t,token,3)
+    advance(.3) viewer:update()
+    assert(mask==0 and count==2)
+    advance(2.1) viewer:update()
+    assert(mask==2 and count==3)
+    print("PASS target-only visual flags, replay, expiry and server fallback")
 end

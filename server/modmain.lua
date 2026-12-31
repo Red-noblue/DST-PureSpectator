@@ -581,6 +581,39 @@ local function follow(p)
     if px~=x or py~=0 or pz~=z then p.Physics:Teleport(x,0,z) end
 end
 
+-- At most one query per watched player per second. Only two public visual
+-- flags cross the wire. Never trust a client to name a viewer or a target.
+local samples=G.setmetatable({}, {__mode="k"})
+AddModRPCHandler(ns,"sight",function(p,token,bits)
+    local a=samples[p]
+    if not a or not a.pending or token~=a.pending or G.GetTime()-a.asked>1
+        or G.type(bits)~="number" or bits%1~=0 or bits<0 or bits>3 then return end
+    a.pending=nil
+    a.at,a.night,a.goggles=G.GetTime(),bits%2==1,bits>=2
+end)
+local function sampleSight(p,s)
+    local t=s.target
+    if s.free or not t or not t.components or not t.components.playervision then return end
+    local now=G.GetTime()
+    if s.sightStamp==s.stamp and now<(s.nextSight or 0) then return end
+    s.nextSight=now+.25
+    local a=samples[t]
+    if not a then a={} samples[t]=a end
+    if not a.asked or now-a.asked>=1 then
+        a.asked,a.pending=now,(a.seq or 0)+1
+        a.seq=a.pending
+        SendModRPCToClient(GetClientModRPC(ns,"askSight"),t.userid,a.pending)
+    end
+    local v=t.components.playervision
+    local n,g
+    if a.at and now-a.at<2 then n,g=a.night,a.goggles
+    else n,g=v:HasNightVision()==true,v:HasGoggleVision()==true end
+    if s.sightStamp~=s.stamp or n~=s.night or g~=s.goggles then
+        s.sightStamp,s.night,s.goggles=s.stamp,n,g
+        SendModRPCToClient(GetClientModRPC(ns,"sight"),p.userid,s.stamp,(n and 1 or 0)+(g and 2 or 0))
+    end
+end
+
 local function tick(p)
     local ok,err = G.pcall(follow,p)
     if not ok then
@@ -633,6 +666,10 @@ local function enter(p,t)
     if sessions[p]~=s then return end
     local task = p:DoPeriodicTask(.1,function(inst)
         if sessions[inst]==s then tick(inst) end
+        if sessions[inst]==s and not s.sightFault then
+            local ok,err=G.pcall(sampleSight,inst,s)
+            if not ok then s.sightFault=true G.print("[PureSpectator] vision unavailable",err) end
+        end
     end)
     if sessions[p]~=s then task:Cancel() return end
     s.task=task

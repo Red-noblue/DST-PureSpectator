@@ -536,13 +536,50 @@ local function dockPosition(widget,top,ready)
     return bottom and low or top
 end
 
+local settings,slide
+local function brightnessRow(widget)
+    if not PSSNight.full() then
+        label(widget,"切换到完全视野后可调节亮度",0,-84,22,410,gold)
+        return
+    end
+    local value=label(widget,"",147,-84,22,80,gold)
+    local track=button(widget,"",0,-84,216,function() end,34)
+    local thumb=add(widget,Image("images/global.xml","square.tex"),0,-84)
+    thumb:SetSize(6,22)
+    thumb:SetTint(1,.83,.44,1)
+    thumb:SetClickable(false)
+    local function display(n)
+        PSSNight.adjust(n)
+        n=PSSNight.brightness()
+        thumb:SetPosition((n-60)*2.5,-84)
+        value:SetString(n.."%")
+    end
+    display(PSSNight.brightness())
+    label(widget,"亮度",-145,-84,22,68,gold)
+    button(widget,"重置",227,-84,80,function() display(80) end,34)
+    track:SetOnDown(function()
+        if widget~=bar or not PSSInputReady() then return end
+        local function update()
+            if widget~=bar or not settings or not PSSInputReady() or not G.TheInput:IsMouseDown(G.MOUSEBUTTON_LEFT) then return false end
+            local pos=G.TheInput:GetScreenPosition()
+            local scale=widget:GetScale().x
+            if not pos or not scale or scale<=0 then return false end
+            display(60+(pos.x-G.TheSim:GetScreenSize()/2)/scale/2.5)
+            return true
+        end
+        slide=update
+        update()
+        widget:StartUpdating()
+    end)
+end
 local function drawBar()
     if not bar then return end
     card,nextRead,expires=nil,nil,nil
     cancelDrag()
+    if slide then slide=nil bar:StopUpdating() end
     bar:KillAllChildren()
     hint=nil
-    if layout=="cinema" and hintUntil and G.GetTime()<hintUntil and not (choices or showMarks) then
+    if layout=="cinema" and hintUntil and G.GetTime()<hintUntil and not (choices or showMarks or settings) then
         hint=label(bar,cinemaTip,0,collapsed and -43 or -85,22,740,gold)
     end
     local function act(op,id) send("request",op,id or "") end
@@ -601,6 +638,14 @@ local function drawBar()
             drawBar()
         end,38)
     end
+    if PSSNight and PSSNight.adjust and not expanded then
+        button(bar,settings and "收起" or "设置",-392,-42,70,function()
+            settings=not settings
+            expanded,choices,showMarks=false,nil,false
+            drawBar()
+        end,36):SetHoverText("观战设置")
+        if settings then brightnessRow(bar) end
+    end
     local actions={}
     if mode=="free" and target~="" then
         actions[#actions+1]={"恢复跟随",function() act(2) end}
@@ -611,7 +656,7 @@ local function drawBar()
     if mode=="free" and allowRoam and allowJump and viewStamp and viewStamp~="" then
         actions[#actions+1]={showMarks and "收起机位" or "机位",function()
             choices=nil
-            showMarks=not showMarks
+            settings=false showMarks=not showMarks
             drawBar()
         end}
         if showMarks then
@@ -637,7 +682,7 @@ local function drawBar()
     if not creature and allowRoam and allowJump and PSSCandidates then
         actions[#actions+1]={choices and "收起目标" or "选择目标",function()
             showMarks=false
-            if choices then choices=nil else choices,page=PSSCandidates(),1 end
+            settings=false if choices then choices=nil else choices,page=PSSCandidates(),1 end
             drawBar()
         end}
         if choices then
@@ -660,7 +705,7 @@ local function drawBar()
         and (scope=="health" or scope=="full") then
         actions[#actions+1]={expanded and "收起状态" or "目标状态",function()
             choices=nil
-            expanded=not expanded
+            settings=false expanded=not expanded
             drawBar()
         end}
         if expanded and not choices then
@@ -754,6 +799,7 @@ local function attach()
             end
         end
         widget.OnUpdate=function()
+            if slide and bar==widget and not slide() then slide=nil widget:StopUpdating() end
             if drag and drag.widget==widget and widget==bar then position() end
         end
         refresh()
@@ -762,6 +808,7 @@ local function attach()
     drawBar()
 end
 PSSView={state=function(id,roam,jump,stamp,marks,kind,vitals)
+    settings=false
     scope=vitals
     if id=="" or active~=G.ThePlayer or scope=="off" then expanded=false end
     card,nextRead,expires=nil,nil,nil
@@ -781,7 +828,7 @@ PSSView={state=function(id,roam,jump,stamp,marks,kind,vitals)
     if not active then
         cancelDrag()
         if bar and bar.inst:IsValid() then bar:Kill() end
-        bar,collapsed=nil,false
+        bar,collapsed,slide=nil,false,nil
     else
         attach()
     end

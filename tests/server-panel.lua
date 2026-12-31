@@ -587,3 +587,27 @@ dock.inst.refresh()
 assert(dock.y==-400 and saved=="bottom")
 PSSView.state("")
 print("PASS local dock toggle without dragging or a keyboard binding")
+
+do
+    function W:GetScale() return {x=1,y=1} end
+    W.StartUpdating,W.StopUpdating=noop,noop
+    local level=80
+    PSSNight.full=function() return night end
+    PSSNight.brightness=function() return level end
+    PSSNight.adjust=function(n) level=n end
+    PSSView.state("@two",true,true,"7:1")
+    local b=newroot.children[#newroot.children]
+    find(b,"设置").click()
+    assert(not find(b,"重置"))
+    find(b,"夜视").click()
+    local track
+    for _,w in ipairs(b.children) do if w.y==-84 and w.down then track=w end end
+    mouse.x=400 down=true track.down()
+    assert(level==20)
+    mouse.x=600 b:OnUpdate() assert(level==100)
+    down=false b:OnUpdate()
+    find(b,"重置").click() assert(level==80)
+    find(b,"收起").click() assert(not find(b,"重置"))
+    PSSView.state("")
+    print("PASS folded brightness drag, reset and native mode")
+end
