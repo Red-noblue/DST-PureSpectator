@@ -11,7 +11,7 @@ end
 
 -- Separate feedback from camera state: notices must never reset a live view.
 AddClientModRPCHandler(ns,"notice",function(msg)
-    if G.ChatHistory then G.ChatHistory:OnSystemMessage("[观战] "..msg) end
+    PSSMessage(msg)
 end)
 local function notice(p,msg)
     SendModRPCToClient(GetClientModRPC(ns,"notice"),p.userid,msg)
@@ -135,9 +135,12 @@ local function inTransit(sg)
 end
 
 local function targetPoint(p,following)
-    if alive(p) and not sessions[p] and not p:HasTag("pss_watching")
-        and (p.entity:IsVisible() or (following and inTransit(p.sg))) then
-        return position(p)
+    if alive(p) and not sessions[p] and not p:HasTag("pss_watching") then
+        local visible=p.entity:IsVisible()
+        if visible or (following and inTransit(p.sg)) then
+            local x,z=position(p)
+            return x,z,visible
+        end
     end
 end
 
@@ -455,7 +458,8 @@ local function returnReason(p,s)
     -- A new publisher could send the hidden body's position. Stop without
     -- overwriting the new component or another mod's replacement method.
     local c=p.components
-    if c.playercontroller~=s.controller or c.health~=s.health or c.hunger~=s.hunger then
+    if c.sanity~=s.sanity or c.moisture~=s.moisture or c.temperature~=s.temperature
+        or c.playercontroller~=s.controller or c.health~=s.health or c.hunger~=s.hunger then
         return "角色组件已变化，已结束观战"
     end
     if foreignPublisher(p) or c.globalposition~=s.gps or c.maprevealer~=s.revealer
@@ -601,9 +605,9 @@ local function follow(p)
     end
     -- Resolve the target after risk checks, once for this observer and tick.
     -- Never cache a boat offset or a permission decision across ticks.
-    local x,z
+    local x,z,visible
     if not s.free then
-        x,z=targetPoint(s.target,true)
+        x,z,visible=targetPoint(s.target,true)
         if not x then return stop(p,"目标暂不可观战，已返回原位") end
     end
     -- Hold the warning at its current location instead of carrying it to
@@ -616,7 +620,7 @@ local function follow(p)
         notice(p,"塌陷锁定已解除，可移动或重新跟随")
     end
     s.locked=locked
-    if s.free or not s.target.entity:IsVisible() then
+    if s.free or not visible then
         local px,_,pz = p.Transform:GetWorldPosition()
         if conflict(nearby(px,pz),px,pz,p) then stop(p,"首领靠近，已返回原位") return end
         if not allowed(px,pz) then stop(p,"已离开可观战区域") return end
@@ -629,7 +633,7 @@ local function follow(p)
     end
     -- Drowning, wormholes and teleport staffs temporarily hide players.
     -- Hold the last safe origin, without admitting new hidden targets.
-    if not s.target.entity:IsVisible() then
+    if not visible then
         s.transitUntil = s.transitUntil or G.GetTime()+6
         if G.GetTime() >= s.transitUntil then stop(p,"目标长时间不可见，已返回原位") end
         return
@@ -643,6 +647,8 @@ end
 
 -- At most one query per watched player per second. Only two public visual
 -- flags cross the wire. Never trust a client to name a viewer or a target.
+local sightToken=0
+local weakComponent={__mode="v"}
 local samples=G.setmetatable({}, {__mode="k"})
 AddModRPCHandler(ns,"sight",function(p,token,bits)
     local a=samples[p]
@@ -653,18 +659,26 @@ AddModRPCHandler(ns,"sight",function(p,token,bits)
 end)
 local function sampleSight(p,s)
     local t=s.target
-    if s.free or not t or not t.components or not t.components.playervision then return end
+    if s.free or not t then return end
+    local v=t.components and t.components.playervision
+    if not v then
+        samples[t]=nil
+        if s.night or s.goggles then
+            SendModRPCToClient(GetClientModRPC(ns,"sight"),p.userid,s.stamp,0)
+            s.night,s.goggles=false,false
+        end
+        return
+    end
     local now=G.GetTime()
     if s.sightStamp==s.stamp and now<(s.nextSight or 0) then return end
     s.nextSight=now+.25
     local a=samples[t]
-    if not a then a={} samples[t]=a end
+    if not a or a.component~=v then a=G.setmetatable({component=v},weakComponent) samples[t]=a end
     if not a.asked or now-a.asked>=1 then
-        a.asked,a.pending=now,(a.seq or 0)+1
-        a.seq=a.pending
+        sightToken=sightToken%2147483647+1
+        a.asked,a.pending=now,sightToken
         SendModRPCToClient(GetClientModRPC(ns,"askSight"),t.userid,a.pending)
     end
-    local v=t.components.playervision
     local n,g
     if a.at and now-a.at<2 then n,g=a.night,a.goggles
     else n,g=v:HasNightVision()==true,v:HasGoggleVision()==true end
@@ -687,7 +701,8 @@ local function enter(p,t)
     local x,y,z = p.Transform:GetWorldPosition()
     serial = serial+1
     local s = {x=x,y=y,z=z,target=t,free=t==nil,serial=serial,started=G.GetTime(),tags={},undo={},itemUndo={},scan=G.GetTime()+.5,
-        controller=c.playercontroller,health=c.health,hunger=c.hunger}
+        controller=c.playercontroller,health=c.health,hunger=c.hunger,
+        sanity=c.sanity,temperature=c.temperature,moisture=c.moisture}
     sessions[p] = s
     -- Hooks may synchronously dispatch death, despawn or a warning.
     -- Never continue mutating a player after stop() has already restored it.
@@ -1016,6 +1031,10 @@ AddModRPCHandler(ns,"panel",function(p,op,id,version)
     local v=find(id)
     if (op=="save" and policy.configure(p,version,id))
         or (op=="reset" and policy.restoreDefaults(p,version)) then
+        if version==policy.version() then
+            notice(p,"设置未变化")
+            return snapshot(p,nil,now)
+        end
         for _,player in G.ipairs(G.AllPlayers) do
             local s=sessions[player]
             if s then

@@ -807,3 +807,55 @@ do
     drive(p,1,0,100,rev) assert(p.x>x)
     print("PASS stale moves ignored without dropping in-flight free movement")
 end
+
+do
+    local make,act,report,advance=assert(loadfile("tests/server-state.lua"))("vision")
+    local p,t=make("v",0),make("t",90)
+    AllPlayers={p,t}
+    local mask,token,reads,sends=nil,nil,0,0
+    function GetClientModRPC(_,k) return k end
+    function SendModRPCToClient(k,who,a,b)
+        if k=="askSight" then token=a elseif k=="sight" then mask=b sends=sends+1 end
+    end
+    t.entity.IsVisible=function() reads=reads+1 return true end
+    t.components.playervision={HasNightVision=yes,HasGoggleVision=yes}
+    act(p,"watch","t") reads=0 p:update()
+    assert(reads==1 and mask==3)
+    local old=token
+    t.components.playervision=nil
+    p:update() p:update() assert(mask==0 and sends==2)
+    t.components.playervision={HasNightVision=no,HasGoggleVision=yes}
+    advance(.4) p:update() assert(token~=old and mask==2)
+    report(t,old,3) advance(.4) p:update() assert(mask==2)
+    print("PASS single visibility read and fresh vision after replacement")
+end
+for _,key in ipairs({"sanity","temperature","moisture"}) do
+    local make,act=assert(loadfile("tests/server-state.lua"))("benchmark")
+    local p=make("v",0)
+    AllPlayers={p}
+    local old={DoDelta=yes}
+    p.components[key]=old
+    act(p,"free")
+    p.components[key]={DoDelta=no}
+    p:update()
+    assert(not p.update and old.DoDelta==yes and p.components[key].DoDelta==no)
+end
+print("PASS replaced stat components end observation without overwriting replacements")
+
+do
+    local make,act,read,advance=assert(loadfile("tests/server-state.lua"))("benchmark")
+    local p,t=make("v",0),make("host",90)
+    AllPlayers={p,t}
+    TheNet={GetClientTableForUser=function(_,id) return {admin=id=="host"} end}
+    TheWorld.HasTag=no
+    json={encode=function() return "" end}
+    local states=0
+    function GetClientModRPC(_,k) return k end
+    function SendModRPCToClient(k) if k=="state" then states=states+1 end end
+    act(p,"watch","host")
+    local before=PSSPolicy.version()
+    read(t,"save",PSSPolicy.pack(PSSPolicy.rules),before)
+    advance(1) read(t,"reset","",before)
+    assert(states==1 and PSSPolicy.version()==before)
+    print("PASS unchanged save and reset preserve viewer session")
+end

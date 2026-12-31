@@ -1,6 +1,10 @@
 local G = GLOBAL
 local ns = "PureSpectatorServer"
+local pendingFree, currentId
 local owner, focus, target, timer, cameraRoam, viewStamp
+function PSSMessage(msg)
+    if G.ChatHistory then G.pcall(G.ChatHistory.OnSystemMessage,G.ChatHistory,"[观战] "..msg) end
+end
 local function ready()
     local p = G.ThePlayer
     local h=p and p.HUD
@@ -297,6 +301,7 @@ local function updateBar(...)
 end
 
 local function reset(keepNight)
+    pendingFree,currentId=nil,nil
     if not keepNight then full,night,goggles=false,false,false clearNight() end
     if timer then timer:Cancel() end
     release()
@@ -322,13 +327,17 @@ AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump,stamp,slots,creature
     viewStamp=stamp
     local free = G.string.sub(id,1,1)=="@"
     updateBar(id,roam,jump,stamp,slots,creature,vitals)
-    if msg~="" and G.ChatHistory then G.ChatHistory:OnSystemMessage("[观战] "..msg) end
+    if msg~="" then PSSMessage(msg) end
+    if pendingFree==id and owner and owner==G.ThePlayer and roam==cameraRoam and (not creature or creature=="") then
+        pendingFree,currentId=nil,id
+        return
+    end
     if id~="" and not free and owner and owner==G.ThePlayer and target and trackedId==id and target.userid==id and target:IsValid()
         and focus and focus.inst:IsValid() and cameraRoam==roam then return end
     reset(true)
     if id == "" or not G.ThePlayer then return end
     owner = G.ThePlayer
-    cameraRoam = roam
+    cameraRoam,currentId = roam,id
     stopAutomation(owner)
     -- Arrival of the control message can precede replication of the target.
     waitRelease=true
@@ -336,8 +345,9 @@ AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump,stamp,slots,creature
     local function missing()
         missingSince=missingSince or G.GetTime()
         if G.GetTime()-missingSince>=8 then
+            local lostId=currentId
             reset()
-            SendModRPCToServer(GetModRPC(ns,"request"),"missing",id,viewStamp)
+            SendModRPCToServer(GetModRPC(ns,"request"),"missing",lostId,viewStamp)
         end
     end
     local task
@@ -346,9 +356,11 @@ AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump,stamp,slots,creature
         if owner ~= G.ThePlayer then reset() return end
         stopAutomation(owner)
         if viewer and (hud~=owner.HUD or observedVision~=owner.components.playervision) then refreshVision() end
-        local dx,dz = direction()
-        if dx and roam~=false then
+        local dx,dz
+        if roam~=false then dx,dz=direction() end
+        if dx then
             if not free then
+                pendingFree="@"..id
                 free = true
                 release()
                 focus,target = nil,nil
@@ -441,11 +453,11 @@ end
 function PSSPick(item)
     if not selecting() then return end
     if not item or item.viewer~=owner or item.stamp~=viewStamp or not candidate(item.entity) then
-        if G.ChatHistory then G.ChatHistory:OnSystemMessage("[观战] 未找到有效目标，请重新选择") end
+        PSSMessage("未找到有效目标，请重新选择")
         return
     end
     local ok=G.pcall(SendModRPCToServer,GetModRPC(ns,"request"),"creature",item.entity,viewStamp)
-    if not ok and G.ChatHistory then G.ChatHistory:OnSystemMessage("[观战] 无法发送跟随目标") end
+    if not ok then PSSMessage("无法发送跟随目标") end
 end
 function PSSNearest() PSSPick(PSSCandidates()[1]) end
 if G.KEY_F then

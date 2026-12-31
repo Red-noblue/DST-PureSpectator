@@ -508,6 +508,7 @@ local function showCinemaBar()
     return peek
 end
 
+local settings,slide
 local function dockPosition(widget,top,ready)
     if layout=="cinema" or not (bottom or drag) then return top end
     local sim=G.TheSim
@@ -516,7 +517,10 @@ local function dockPosition(widget,top,ready)
     local scale=widget:GetScale().y
     if not height or not scale or scale<=0 then cancelDrag() return top end
     -- Leave space for the inventory and for the optional rows of destinations.
-    local low=(showMarks and 286 or choices and 244 or 200)-height/scale
+    local fourRows=showMarks or (settings and allowRoam)
+    local threeRows=choices or settings
+    local margin=collapsed and 200 or fourRows and 286 or threeRows and 244 or 200
+    local low=margin-height/scale
     if low>top-100 then cancelDrag() return top end
     if drag then
         local input=G.TheInput
@@ -536,7 +540,6 @@ local function dockPosition(widget,top,ready)
     return bottom and low or top
 end
 
-local settings,slide
 local function sliderRow(widget,y,title,minimum,initial,read,adjust,reset)
     local value=label(widget,"",147,y,22,80,gold)
     local track=button(widget,"",0,y,216,function() end,34)
@@ -628,16 +631,19 @@ local function drawBar()
     center:SetHoverText("打开观战面板")
     button(bar,">",172,0,43,function() act(1) end,39)
     button(bar,"–",220,0,40,function() choices=nil collapsed=true drawBar() end,36)
+    local canShowCard=mode=="follow" and not creature and layout=="standard" and viewStamp and viewStamp~=""
+        and (scope=="health" or scope=="full")
     if PSSNight then
-        button(bar,PSSNight.label(),-253,0,104,function()
+        local visionButton
+        visionButton=button(bar,PSSNight.label(),-253,0,104,function()
             PSSNight.cycle()
-            drawBar()
+            if settings then drawBar() else visionButton.text:SetString(PSSNight.label()) end
         end,38)
     end
-    if PSSNight and PSSNight.adjust and not expanded then
+    if PSSNight and PSSNight.adjust and not (expanded and canShowCard) then
         button(bar,settings and "收起" or "设置",-392,-42,70,function()
             settings=not settings
-            expanded,choices,showMarks=false,nil,false
+            choices,showMarks=nil,false
             drawBar()
         end,36):SetHoverText("观战设置")
         if settings then
@@ -708,8 +714,7 @@ local function drawBar()
             if first+2<#choices then button(bar,">",260,-84,44,function() page=page+1 drawBar() end,38) end
         end
     end
-    if mode=="follow" and not creature and layout=="standard" and viewStamp and viewStamp~=""
-        and (scope=="health" or scope=="full") then
+    if canShowCard then
         actions[#actions+1]={expanded and "收起状态" or "目标状态",function()
             choices=nil
             settings=false expanded=not expanded
@@ -758,7 +763,7 @@ setLayout=function(value)
     layout=value
     -- Keep the toolbar under the pointer for immediate undo on first use.
     if layout=="cinema" and not hintUntil then hintUntil=G.GetTime()+3 end
-    peek,choices,showMarks=false,nil,false
+    peek,choices,showMarks,settings=false,nil,false,false
     nativeHud(layout=="cinema" and active.HUD and active.HUD.controls or nil)
     drawBar()
 end

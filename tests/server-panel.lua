@@ -600,6 +600,7 @@ do
     PSSView.state("@two",true,true,"7:1")
     local b=newroot.children[#newroot.children]
     find(b,"设置").click()
+    b.inst.refresh() assert(b.y==-314)
     assert(not find(b,"重置"))
     for _,w in ipairs(b.children) do
         if w.y==-126 and w.down then mouse.x=500 down=true w.down() down=false b:OnUpdate() end
@@ -627,4 +628,20 @@ do
     assert(find(b,"全速"))
     PSSView.state("")
     print("PASS movement slider follows host permission")
+end
+
+do
+    PSSView.state("two",true,true,"9:1","","","full")
+    local b=newroot.children[#newroot.children]
+    find(b,"目标状态").click()
+    local prior=sent
+    find(b,PSSNight.label()).click()
+    assert(sent==prior and find(b,PSSNight.label()))
+    PSSView.state("@two",true,true,"9:2","","","full")
+    find(b,"设置").click()
+    assert(find(b,"全速"))
+    PSSView.state("two",true,true,"9:3","","","full")
+    assert(find(b,"收起状态"))
+    PSSView.state("")
+    print("PASS vision toggles preserve card and free movement exposes settings")
 end

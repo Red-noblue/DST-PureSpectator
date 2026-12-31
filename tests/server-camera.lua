@@ -56,13 +56,20 @@ pressed=10
 hud.HasInputFocus=yes tick() assert(not move and focus==b)
 hud.HasInputFocus=no tick() assert(not move)
 pressed=0 tick() pressed=10 tick() assert(move[1]==1 and move[2]==0 and move[4]=="1:1" and not focus)
+local held=tick
+rpc("@b","",true,true,"1:2")
+move=nil tick()
+assert(tick==held and move and move[4]=="1:2")
 pressed=0 tick() assert(not focus)
-rpc("@b","",true,true) key[6]() assert(step==2)
+print("PASS held movement survives free-view confirmation")
+key[6]() assert(step==2)
 rpc("b","") tick() assert(focus==b)
 rpc("c","") assert(not focus)
 AllPlayers[2]={userid="c",IsValid=yes}
 tick() assert(focus==AllPlayers[2])
-rpc("","") assert(not tick and not focus)
+ChatHistory={OnSystemMessage=function() error("broken chat") end}
+rpc("","exit") assert(not tick and not focus)
+ChatHistory=nil
 print("PASS camera controls, delayed target, switching, exit")
 rpc("@","",true,true)
 pressed=0 tick()
@@ -71,7 +78,11 @@ pressed=10 move=nil tick()
 assert(move and not focus)
 rpc("b","",false,false)
 pressed=0 tick()
-move=nil pressed=10 tick()
+move=nil pressed=10
+local poll=TheInput.IsControlPressed
+TheInput.IsControlPressed=function() error("disabled movement polled") end
+tick()
+TheInput.IsControlPressed=poll
 assert(not move and focus==b)
 rpc("","") assert(not tick and not focus)
 print("PASS free without target, server-disabled movement, focus restoration")
