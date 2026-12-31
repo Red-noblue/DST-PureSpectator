@@ -286,13 +286,15 @@ local function freezeItems(p,s,container,seen)
         local function guard(component,key)
             if not component or G.type(component[key])~="function" then return end
             local old,raw=component[key],G.rawget(component,key)
+            local holder=p
             local function frozen(self,...)
                 local inv=c.inventoryitem
-                if sessions[p]==s and inv and inv.GetGrandOwner and inv:GetGrandOwner()==p then return 0 end
+                if holder and inv and inv.GetGrandOwner and inv:GetGrandOwner()==holder then return 0 end
                 return old(self,...)
             end
             component[key]=frozen
-            s.undo[#s.undo+1]=function()
+            s.itemUndo[#s.itemUndo+1]=function()
+                holder=nil
                 if component[key]==frozen then component[key]=raw end
             end
         end
@@ -302,6 +304,13 @@ local function freezeItems(p,s,container,seen)
         guard(c.armor,"TakeDamage")
         freezeItems(p,s,c.container,seen)
     end)
+end
+
+-- Items can survive the player. Release them even when character teardown
+-- makes the normal teleport and player-component restoration unsafe.
+local function releaseItems(s)
+    for _,undo in G.ipairs(s.itemUndo) do G.pcall(undo) end
+    s.itemUndo={}
 end
 
 local function isolate(p,s)
@@ -389,6 +398,7 @@ local function stop(p, msg)
     local s = sessions[p]
     if not s then return end
     sessions[p] = nil
+    releaseItems(s)
     -- Each restoration is independent. A broken component must not leave
     -- the rest of the player hidden, invulnerable or without controls.
     local failed=false
@@ -657,7 +667,7 @@ local function enter(p,t)
     local c = p.components
     local x,y,z = p.Transform:GetWorldPosition()
     serial = serial+1
-    local s = {x=x,y=y,z=z,target=t,free=t==nil,serial=serial,started=G.GetTime(),tags={},undo={},scan=G.GetTime()+.5,
+    local s = {x=x,y=y,z=z,target=t,free=t==nil,serial=serial,started=G.GetTime(),tags={},undo={},itemUndo={},scan=G.GetTime()+.5,
         controller=c.playercontroller,health=c.health,hunger=c.hunger}
     sessions[p] = s
     -- Hooks may synchronously dispatch death, despawn or a warning.
@@ -889,6 +899,7 @@ AddPlayerPostInit(function(p)
         inst._pss_departed=true
         local s=sessions[inst]
         sessions[inst]=nil
+        if s then releaseItems(s) end
         policy.forget(inst)
         if s and s.task then G.pcall(s.task.Cancel,s.task) end
     end)

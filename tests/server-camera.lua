@@ -774,3 +774,34 @@ do
     PSSSpeed.adjust(104) assert(PSSSpeed.read()==100)
     print("PASS personal speed bounds and rounding")
 end
+
+do
+    local rain={prefab="rain",IsValid=yes}
+    EmitterManager={awakeEmitters={infiniteLifetimes={[rain]=true}},Hibernate=yes,Wake=yes}
+    rpc("@b","",true,true,"11:1")
+    PSSNight.cycle()
+    assert(PSSNight.active())
+    rpc("","")
+    assert(not tick and not v.forcednightvisionstack[1])
+    EmitterManager=nil
+    print("PASS lost emitter registry cannot interrupt camera exit")
+end
+
+do
+    local fresh=setmetatable({forcednightvisionstack={}},{__index=v})
+    rpc("@b","",true,true,"12:1")
+    PSSNight.cycle()
+    ThePlayer.components.playervision=fresh
+    tick()
+    assert(not v.forcednightvisionstack[1] and fresh.forcednightvisionstack[1])
+    ThePlayer.components.playervision=nil
+    tick()
+    assert(not fresh.forcednightvisionstack[1])
+    ThePlayer.components.playervision=fresh
+    tick()
+    assert(PSSNight.active() and fresh.forcednightvisionstack[1])
+    rpc("","")
+    assert(not fresh.forcednightvisionstack[1])
+    ThePlayer.components.playervision=v
+    print("PASS full vision returns after delayed component replacement")
+end

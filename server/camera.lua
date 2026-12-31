@@ -142,24 +142,30 @@ PSSSpeed={
 }
 local full,brightness,night,goggles=false,80,false,false
 local hidden,paused={},{}
-local appliedGoggles,hud
+local appliedGoggles,hud,observedVision
+local function restoreOverlay(w)
+    if w.inst and w.inst:IsValid() and not w.shown then w:Show() end
+end
+local function restoreEmitter(fx,m)
+    local sleeping=m.sleepingEmitters and m.sleepingEmitters.infiniteLifetimes
+    if sleeping and sleeping[fx] and fx:IsValid() then m:Wake(fx) end
+end
+local function restoreGoggles(p)
+    local v=p.components and p.components.playervision
+    if v and v.HasGoggleVision then p:PushEvent("gogglevision",{enabled=v:HasGoggleVision()}) end
+end
 local function clearNight()
-    local v,p=vision,viewer
-    vision,viewer,hud=nil,nil,nil
-    if p and p.RemoveEventCallback then p:RemoveEventCallback("onremove",clearNight) end
-    for _,w in G.ipairs(hidden) do
-        if w.inst:IsValid() and not w.shown then G.pcall(w.Show,w) end
-    end
-    hidden={}
-    for fx,m in G.pairs(paused) do
-        if fx:IsValid() and m.sleepingEmitters.infiniteLifetimes[fx] then G.pcall(m.Wake,m,fx) end
-    end
-    paused={}
-    if appliedGoggles and p and p.PushEvent and p.components.playervision then
-        G.pcall(p.PushEvent,p,"gogglevision",{enabled=p.components.playervision:HasGoggleVision()})
-    end
-    appliedGoggles=nil
+    -- Snapshot ownership before callbacks. A dismantled HUD or weather manager
+    -- must not prevent the remaining cleanup or cancellation of the camera.
+    local v,p,overlays,emitters,restoreEvent=vision,viewer,hidden,paused,appliedGoggles
+    vision,viewer,hud,observedVision,appliedGoggles=nil,nil,nil,nil,nil
+    hidden,paused={},{}
+    if not p then return end
+    if p.RemoveEventCallback then G.pcall(p.RemoveEventCallback,p,"onremove",clearNight) end
     if v then G.pcall(v.PopForcedNightVision,v,source) end
+    for _,w in G.ipairs(overlays) do G.pcall(restoreOverlay,w) end
+    for fx,m in G.pairs(emitters) do G.pcall(restoreEmitter,fx,m) end
+    if restoreEvent then G.pcall(restoreGoggles,p) end
 end
 local function ambient()
     local a=brightness/100
@@ -172,9 +178,9 @@ local function hide(w)
 end
 local function apply()
     local v=owner.components.playervision
-    if not v then return end
-    viewer,hud=owner,owner.HUD
+    viewer,hud,observedVision=owner,owner.HUD,v
     if owner.ListenForEvent then owner:ListenForEvent("onremove",clearNight) end
+    if not v then return end
     if full and hud then
         hide(hud.storm_overlays)
         for _,k in G.ipairs({"sandover","moonstormover","miasmaover"}) do
@@ -182,7 +188,7 @@ local function apply()
             if w then hide(w.bg) hide(w.letterbox) end
         end
         local m=G.EmitterManager
-        if m and m.awakeEmitters and m.Hibernate and m.Wake then
+        if m and m.awakeEmitters and m.awakeEmitters.infiniteLifetimes and m.Hibernate and m.Wake then
             for fx in G.pairs(m.awakeEmitters.infiniteLifetimes) do
                 if fx.prefab=="rain" or fx.prefab=="snow" then paused[fx]=m end
             end
@@ -338,9 +344,8 @@ AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump,stamp,slots,creature
     task = owner:DoPeriodicTask(2*G.FRAMES,function()
         if not task or timer~=task then return end
         if owner ~= G.ThePlayer then reset() return end
-        if vision and vision~=owner.components.playervision then clearNight() end
         stopAutomation(owner)
-        if viewer and hud~=owner.HUD then refreshVision() end
+        if viewer and (hud~=owner.HUD or observedVision~=owner.components.playervision) then refreshVision() end
         local dx,dz = direction()
         if dx and roam~=false then
             if not free then

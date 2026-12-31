@@ -704,3 +704,23 @@ do
     for _,key in ipairs({"health","hunger","sanity","temperature","moisture"}) do assert(c[key].DoDelta==delta) end
     print("PASS scaled movement, owned item decay and stat restoration")
 end
+
+do
+    local make,act=assert(loadfile("tests/server-state.lua"))("benchmark")
+    local p=make("removed",0)
+    AllPlayers={p}
+    local function original() return 1 end
+    local c={inventoryitem={GetGrandOwner=function() return p end},
+        perishable={CalcModifier_Internal=original},armor={TakeDamage=original}}
+    p.components.inventory.ForEachItem=function(_,fn) fn({components=c}) end
+    act(p,"free")
+    assert(c.perishable:CalcModifier_Internal()==0)
+    local wrapped=c.armor.TakeDamage
+    local function other(self) return wrapped(self)+1 end
+    c.armor.TakeDamage=other
+    assert(c.armor:TakeDamage()==1)
+    p.events.onremove(p)
+    assert(c.armor:TakeDamage()==2)
+    assert(c.perishable.CalcModifier_Internal==original and c.armor.TakeDamage==other)
+    print("PASS removal releases item guards without overwriting newer methods")
+end
