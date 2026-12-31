@@ -44,6 +44,10 @@ W.SetTruncatedString=W.SetString
 W.SetColour,W.SetScale,W.Set,W.SetHoverText,W.Select=noop,noop,noop,noop,noop
 function W:SetHoverText(s) self.tip=s end
 function W:SetColour(r,g,b,a) self.colour={r,g,b,a} end
+function W:SetImageNormalColour(...) self.idle={...} end
+function W:SetImageFocusColour(...) self.hover={...} end
+function W:SetTextColour(...) self.ink={...} end
+function W:SetTextFocusColour(...) self.hoverInk={...} end
 function W:GetString() return self.str end
 function W:SetScale(s) self.scale=s end
 local function button(fn,text,size)
@@ -639,7 +643,18 @@ do
     PSSNight.adjust=function(n) level=n end
     PSSView.state("@two",true,true,"7:1")
     local b=newroot.children[#newroot.children]
-    find(b,"设置").click()
+    local settingsButton=find(b,"设置")
+    assert(settingsButton.idle[1]<.3 and settingsButton.ink[1]>.9)
+    assert(settingsButton.hover[1]==1 and settingsButton.hoverInk[1]<.2)
+    assert(not find(b,"恢复跟随").idle and not find(b,"退出观战").idle)
+    assert(not find(b,"自由观战").idle and find(b,"机位").idle)
+    settingsButton.click()
+    local strips=0
+    for _,w in ipairs(b.children) do
+        if w.width==466 then assert(w.clickable==false) strips=strips+1 end
+    end
+    assert(strips==2)
+    print("PASS spectator secondary contrast, primary actions and nonblocking slider backing")
     checkBar(b)
     b.inst.refresh() assert(b.y==-314)
     assert(not find(b,"重置"))
