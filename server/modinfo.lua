@@ -1,7 +1,7 @@
 name = "纯观战 | Pure Spectator [Beta]"
 description = "在原生玩家列表（默认 Tab）打开观战面板。使用悬浮栏和原生移动、旋转、缩放操作。Shift 组合键默认关闭，可在观战面板开启。默认由管理员授权。\nOpen the scoreboard (Tab by default) to spectate. Use native movement and camera controls. Shift shortcuts are opt-in. Admins grant access by default."
 author = "PureSpectator"
-version = "0.8.0-rc1"
+version = "0.8.0-integration-dev.1"
 api_version = 10
 dst_compatible = true
 client_only_mod = false

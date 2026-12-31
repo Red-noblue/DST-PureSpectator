@@ -4,7 +4,7 @@
 
 **[Subscribe on Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3864144182)** · [简体中文](README.zh-CN.md) · [Report a bug or request a feature](https://github.com/Red-noblue/DST-PureSpectator/issues/new/choose) · [Contribute](CONTRIBUTING.md)
 
-**0.8.0 RC1 · Beta** · [Roadmap and input design (Chinese)](docs/roadmap.md)
+**0.8.0-integration-dev.1 · Local build, matching client and server required** · [Roadmap and input design (Chinese)](docs/roadmap.md)
 
 The roster fits six players per page in two rows. Favourites appear first when you reopen the roster. Search appears above six eligible players.
 
@@ -17,8 +17,8 @@ Watch your friends fight Dragonfly or sail out to sea in **Don’t Starve Togeth
 The in-game panel uses Chinese labels. Here’s what to click.
 
 1. Stand on safe ground, out of combat. Put away your light and clear your cursor.
-2. Press **Tab → 观战面板** or type `/obpanel` in chat. Click **跟随** under a friend’s name.
-3. Choose **退出观战** on the toolbar to return. The same button is available in **观战面板** if the toolbar is hidden.
+2. Press **Tab → 观战面板** or type `/obpanel` in chat. In the development build, click **跟随** under a friend’s name. If there are several tabs, choose **我的观战**.
+3. Choose **退出观战** on the toolbar to return. The same button is available in the spectator panel if the toolbar is hidden.
 
 ## Find your angle
 
@@ -28,7 +28,7 @@ The in-game panel uses Chinese labels. Here’s what to click.
 | Record without the inventory bar | Choose **电影模式** to hide inventory, personal stats and crafting. Chat and names stay visible. Move the pointer to the top edge and choose **标准界面** to switch back. |
 | Make room on screen | Drag **移位** to dock the standard toolbar at the top or bottom. The game remembers your choice. Tap **收起** to collapse it. |
 | Check a teammate’s health | Ask the host to enable **Target stats**, then select **目标状态** while following. Sharing defaults to off. Hosts can share health alone or include hunger and sanity. A red exclamation mark appears at 30% health or below. |
-| Watch at night | Cycle night vision between off, automatic and always on. Spectator night vision ends when you exit. |
+| Watch at night | In this development build switch between Native and Full vision. Open Settings to adjust Full brightness (default 80%). Free movement can be set to 10–100% of the server speed in the same menu. |
 
 ### Creatures, boats and saved viewpoints
 

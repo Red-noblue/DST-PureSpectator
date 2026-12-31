@@ -81,6 +81,16 @@ end
 local function button(root,str,x,y,width,fn,height,icon)
     return add(root,T.StandardButton(fn,str,{width,height or 48},icon),x,y)
 end
+-- Secondary controls use the native focus handling and hit areas.
+local function secondary(...)
+    local b=button(...)
+    b:SetImageNormalColour(.19,.20,.21,.94)
+    b:SetTextColour(1,.95,.81,1)
+    b:SetImageFocusColour(1,1,1,1)
+    b:SetTextFocusColour(.10,.07,.03,1)
+    return b
+end
+
 local layout,peek,setLayout="standard",false,nil
 -- Store a dock, never screen pixels. Only the local client reads this key.
 local dockKey="pure_spectator_dock_v1"
@@ -157,7 +167,7 @@ local Panel=G.Class(Screen,function(self)
     self.page,self.offset,self.refresh=1,0,2
     self.closeButton=button(self.root,"×",395,200,48,function() self:Close() end)
     self.default_focus=self.closeButton
-    label(self.body,"正在获取当前分片的名单…",0,0,26)
+    label(self.body,"正在查找队友…",0,0,26)
 end)
 function Panel:Close()
     if G.TheFrontEnd:GetActiveScreen()==self then G.TheFrontEnd:PopScreen(self) end
@@ -294,8 +304,28 @@ end
 
 local rosterColumns=3
 local rosterPageSize=rosterColumns*2
+local names={boat="木船",rabbit="兔子",chester="切斯特",glommer="格罗姆",beefalo="牛",dragonfly="龙蝇"}
+local function viewTitle()
+    if creature then return "跟拍 · "..(names[creature] or "生物") end
+    if mode=="free" then return "自由观战" end
+    local player=client(target)
+    return player and player.name and "跟随 · "..player.name or "跟随中"
+end
 function Panel:Personal()
     local b,d=self.body,self.data
+    if PSSShortcuts and (d.can or PSSShortcuts.enabled()) then
+        secondary(b,PSSShortcuts.enabled() and "组合键 开" or "组合键 关",285,105,150,function()
+            PSSShortcuts.toggle()
+            self:Draw()
+        end,32):SetHoverText("仅本次世界。Shift + ↑ 开关，← → 切人，空格恢复，F 选目标。可能与其他模组冲突。")
+    end
+    if not d.can then
+        label(b,d.rules.access=="admin" and "本房间仅管理员可观战" or "请联系管理员开通观战权限",0,14,28,660,gold)
+        if d.active then
+            button(b,"退出观战",0,-188,210,function() self:Act("exit") end)
+        end
+        return
+    end
     -- Freeze existing ranks until the panel closes. Append newcomers.
     local byId,list,count={},{},0
     for _,r in G.ipairs(d.rows) do
@@ -331,21 +361,14 @@ function Panel:Personal()
     elseif count>rosterPageSize then
         button(b,"搜索",274,207,112,function() self:Search() end,34)
     end
-    local status=not d.can and "尚无观战权限" or not d.active and (#list>0 and "选择玩家开始跟随" or "未观战")
-        or mode=="free" and "自由移动" or "跟随中 · "..name(target)
-    label(b,status,-72,105,26,bottom and 278 or 470,gold)
-    if bottom then
-        button(b,"恢复顶部",-310,105,144,function()
+    local status=d.active and viewTitle() or #list>0 and "选择一位队友开始观战" or "我的观战"
+    label(b,status,0,105,26,390,gold)
+    if bottom and d.active then
+        secondary(b,"恢复顶部",-310,105,144,function()
             cancelDrag()
             chooseDock(false)
             self:Draw()
         end,36):SetHoverText("恢复观战操作栏的默认位置")
-    end
-    if PSSShortcuts and (d.can or PSSShortcuts.enabled()) then
-        button(b,PSSShortcuts.enabled() and "组合键 开" or "组合键 关",285,105,150,function()
-            PSSShortcuts.toggle()
-            self:Draw()
-        end,32):SetHoverText("仅本次世界。Shift + ↑ 开关，← → 切人，空格恢复，F 选目标。可能与其他模组冲突。")
     end
     local drawId=self.drawId
     local first,last=self:Pages(list,rosterPageSize)
@@ -356,7 +379,14 @@ function Panel:Personal()
         if pages>1 then summary=summary.." · "..page.."/"..pages end
         label(b,summary,-225,207,20,136,gold)
     end
-    if #list==0 then label(b,self.query and "没有匹配的玩家" or "本分片暂无可跟随的玩家",0,5,25) end
+    if #list==0 and self.query then label(b,"没有匹配的玩家",0,5,25)
+    elseif #list==0 then
+        label(b,d.cave and "洞穴里暂时没有可跟随的队友" or "地表暂时没有可跟随的队友",0,12,25,630)
+        if not d.active then
+            label(b,d.rules.roam and "也可以点下方的「自由观战」，自己移动镜头"
+                or "队友需要和你同在地表或同在洞穴",0,-34,22,650,gold)
+        end
+    end
     for i=first,last do
         local id=list[i].id
         -- Centre each row independently, including a short final page.
@@ -371,10 +401,14 @@ function Panel:Personal()
             local function valid()
                 return panel==self and self.page==1 and self.data.can and self.drawId==drawId
             end
-            button(b,"跟随",x-6,y-20,92,function()
-                if valid() then self:Act("watch",id) end
-            end,42)
-            button(b,pinned and "已收藏" or "收藏",x+82,y-20,74,function()
+            if d.active and mode=="follow" and target==id then
+                label(b,"正在跟随",x-6,y-20,20,92,gold)
+            else
+                button(b,"跟随",x-6,y-20,92,function()
+                    if valid() then self:Act("watch",id) end
+                end,42):SetHoverText("跟随 "..name(id).."，退出观战后返回原位")
+            end
+            secondary(b,pinned and "已收藏" or "收藏",x+82,y-20,74,function()
                 if not valid() or #id>96 or G.string.find(id,"[\r\n]") then return end
                 setFavourite(id,not pinned)
                 if prefPending then
@@ -394,8 +428,8 @@ function Panel:Personal()
             self:Draw()
         end)
     end
-    if d.can and d.rules.roam and not (d.active and mode=="free") then
-        button(b,"自由观战",restore and -230 or d.active and -125 or 0,-188,210,function() self:Act("free") end)
+    if d.rules.roam and not (d.active and mode=="free") then
+        button(b,"自由观战",restore and -230 or d.active and -125 or 0,-188,210,function() self:Act("free") end):SetHoverText("用移动键控制镜头，不跟随队友")
     end
     if d.active then button(b,"退出观战",restore and 230 or 125,-188,210,function() self:Act("exit") end) end
 end
@@ -524,7 +558,7 @@ function Panel:Draw()
         end)
         if self.page==i then btn:Select() end
     end
-    label(b,d.cave and "洞穴分片" or "地表分片",-355,207,20,116,gold)
+    label(b,d.cave and "洞穴" or "地表",-355,207,20,116,gold)
     pages[self.page](self)
 end
 open=function()
@@ -597,7 +631,6 @@ AddClassPostConstruct("screens/playerstatusscreen",function(board)
     end
 end)
 
-local names={boat="木船",rabbit="兔子",chester="切斯特",glommer="格罗姆",beefalo="牛",dragonfly="龙蝇"}
 local choices,page
 -- Local to this spectator session. Leave chat, names and the HUD root alone.
 local hint,hintUntil
@@ -653,6 +686,7 @@ local function chatEdge(queue)
     end
 end
 
+local settings,slide
 local function dockPosition(widget,top,ready)
     if layout=="cinema" or not (bottom or drag) then return top end
     local sim=G.TheSim
@@ -661,7 +695,10 @@ local function dockPosition(widget,top,ready)
     local scale=widget:GetScale().y
     if not height or not scale or scale<=0 then cancelDrag() return top end
     -- Leave space for the inventory and for the optional rows of destinations.
-    local low=(showMarks and 286 or choices and 244 or 200)-height/scale
+    local fourRows=showMarks or settings
+    local threeRows=choices
+    local margin=collapsed and 200 or fourRows and 286 or threeRows and 244 or 200
+    local low=margin-height/scale
     if low>top-100 then cancelDrag() return top end
     if drag then
         local input=G.TheInput
@@ -684,7 +721,7 @@ local function dockPosition(widget,top,ready)
     if queue then
         local ok,edge=G.pcall(chatEdge,queue)
         if ok and edge then
-            local clearance=(showMarks and 146 or choices and 104 or 62)
+            local clearance=collapsed and 62 or fourRows and 146 or threeRows and 104 or 62
             local raised=(edge-height)/scale+clearance
             if raised>low then
                 -- Keep the viewed character unobstructed during bursts of chat.
@@ -696,24 +733,62 @@ local function dockPosition(widget,top,ready)
     return low
 end
 
+local function settingStrip(widget,y)
+    local backing=add(widget,Image("images/global.xml","square.tex"),42,y)
+    backing:SetSize(466,36)
+    backing:SetTint(.06,.04,.02,.84)
+    backing:SetClickable(false)
+end
+local function sliderRow(widget,y,title,minimum,initial,read,adjust,reset)
+    local value=label(widget,"",147,y,22,80,gold)
+    local track=button(widget,"",0,y,216,function() end,34)
+    local thumb=add(widget,Image("images/global.xml","square.tex"),0,y)
+    thumb:SetSize(6,22)
+    thumb:SetTint(1,.83,.44,1)
+    thumb:SetClickable(false)
+    local function display(n)
+        adjust(n)
+        n=read()
+        thumb:SetPosition((n-minimum)*200/(100-minimum)-100,y)
+        value:SetString(n.."%")
+    end
+    display(read())
+    label(widget,title,-145,y,22,68,gold)
+    secondary(widget,reset,227,y,80,function() display(initial) end,34)
+    track:SetOnDown(function()
+        if widget~=bar or not PSSInputReady() then return end
+        local function update()
+            if widget~=bar or not settings or not PSSInputReady() or not G.TheInput:IsMouseDown(G.MOUSEBUTTON_LEFT) then return false end
+            local pos=G.TheInput:GetScreenPosition()
+            local scale=widget:GetScale().x
+            if not pos or not scale or scale<=0 then return false end
+            display(minimum+(1+(pos.x-G.TheSim:GetScreenSize()/2)/scale/100)*(100-minimum)/2)
+            return true
+        end
+        slide=update
+        update()
+        widget:StartUpdating()
+    end)
+end
 local function drawBar()
     if not bar then return end
     card,nextRead,expires=nil,nil,nil
     cancelDrag()
+    if slide then slide=nil bar:StopUpdating() end
     bar:KillAllChildren()
     hint=nil
-    if layout=="cinema" and hintUntil and G.GetTime()<hintUntil and not (choices or showMarks) then
+    if layout=="cinema" and hintUntil and G.GetTime()<hintUntil and not (choices or showMarks or settings) then
         hint=label(bar,cinemaTip,0,collapsed and -43 or -85,22,740,gold)
     end
     local function act(op,id) send("request",op,id or "") end
     local widget=bar
-    local switch=button(bar,layout=="standard" and "电影模式" or "标准界面",collapsed and -126 or -365,0,112,function()
+    local switch=secondary(bar,layout=="standard" and "电影模式" or "标准界面",collapsed and -126 or -365,0,112,function()
         if widget~=bar or not active or active~=G.ThePlayer then return end
         setLayout(layout=="standard" and "cinema" or "standard")
     end,38)
     switch:SetHoverText(layout=="standard" and cinemaTip or "恢复标准界面，继续观战")
     if layout=="standard" then
-        local grip=button(bar,"移位",collapsed and 228 or 336,0,82,function()
+        local grip=secondary(bar,"移位",collapsed and 228 or 336,0,82,function()
             if widget~=bar or not PSSInputReady() then return end
             local moved=drag and drag.moved
             if drag then
@@ -741,36 +816,58 @@ local function drawBar()
         button(bar,"展开观战",0,0,124,function() collapsed=false drawBar() end,38)
         return
     end
-    local title=mode=="free" and (target=="" and "自由观战" or "自由 · "..name(target)) or "跟随 · "..name(target)
-    if creature then
-        title="跟随 · "..(names[creature] or "生物")
-    end
     button(bar,"<",-172,0,43,function() act(-1) end,39):SetHoverText("上一位玩家")
     local center=button(bar,"",0,0,286,open,40)
-    center.text:SetTruncatedString(title,253,22,true)
+    center.text:SetTruncatedString(viewTitle(),253,22,true)
     center:SetHoverText("打开观战面板")
     button(bar,">",172,0,43,function() act(1) end,39):SetHoverText("下一位玩家")
-    button(bar,"收起",244,0,82,function()
-        choices,showMarks,collapsed=nil,false,true
+    secondary(bar,"收起",244,0,82,function()
+        choices,showMarks,settings,collapsed=nil,false,false,true
         drawBar()
     end,36)
+    local canShowCard=mode=="follow" and not creature and layout=="standard" and viewStamp and viewStamp~=""
+        and (scope=="health" or scope=="full")
     if PSSNight then
-        button(bar,PSSNight.label(),-253,0,104,function()
+        local visionButton
+        visionButton=secondary(bar,PSSNight.label(),-253,0,104,function()
             PSSNight.cycle()
-            drawBar()
+            if settings then drawBar() else visionButton.text:SetString(PSSNight.label()) end
         end,38)
+    end
+    if PSSNight and PSSNight.adjust and not (expanded and canShowCard) then
+        secondary(bar,settings and "关闭" or "设置",-392,-42,70,function()
+            settings=not settings
+            choices,showMarks=nil,false
+            drawBar()
+        end,36):SetHoverText("观战设置")
+        if settings then
+            settingStrip(bar,-84)
+            settingStrip(bar,-126)
+            if PSSNight.full() then
+                sliderRow(bar,-84,"亮度",20,80,PSSNight.brightness,PSSNight.adjust,"重置")
+            else
+                label(bar,"切换到完全视野后可调节亮度",42,-84,22,410,gold)
+            end
+            if allowRoam then
+                sliderRow(bar,-126,"移速",10,100,PSSSpeed.read,PSSSpeed.adjust,"全速")
+            else
+                label(bar,"房主未开放自由移动",42,-126,22,410,gold)
+            end
+        end
     end
     local actions={}
     if mode=="free" and target~="" then
-        actions[#actions+1]={"恢复跟随",function() act(2) end}
-        if allowJump then actions[#actions+1]={"传送至目标",function() act("jump",target) end} end
+        local player=client(target)
+        local who=player and player.name or "上次跟随的玩家"
+        actions[#actions+1]={"恢复跟随",function() act(2) end,"继续跟随 "..who,primary=true}
+        if allowJump then actions[#actions+1]={"传送至目标",function() act("jump",target) end,"移到 "..who.." 身边，保持自由观战"} end
     elseif mode=="follow" and allowRoam then
         actions[#actions+1]={"自由移动",function() act("free") end}
     end
     if mode=="free" and allowRoam and allowJump and viewStamp and viewStamp~="" then
         actions[#actions+1]={showMarks and "收起机位" or "机位",function()
             choices=nil
-            showMarks=not showMarks
+            settings=false showMarks=not showMarks
             drawBar()
         end}
         if showMarks then
@@ -781,14 +878,14 @@ local function drawBar()
                 local filled=G.string.sub(slots,i,i)=="1"
                 local function save() send("request","mark",slot,stamp) end
                 if filled then
-                    button(bar,"返回 "..slot,x,-84,138,function()
+                    secondary(bar,"返回 "..slot,x,-84,138,function()
                         send("request","recall",slot,stamp)
                     end,38)
-                    button(bar,"覆盖 "..slot,x,-126,138,function()
+                    secondary(bar,"覆盖 "..slot,x,-126,138,function()
                         ask("覆盖机位 "..slot,"将此机位替换为当前观战位置？",save)
                     end,38)
                 else
-                    button(bar,"收藏 "..slot,x,-84,138,save,38)
+                    secondary(bar,"收藏 "..slot,x,-84,138,save,38)
                 end
             end
         end
@@ -798,30 +895,37 @@ local function drawBar()
     elseif allowRoam and allowJump and PSSCandidates then
         actions[#actions+1]={choices and "收起列表" or "生物与船",function()
             showMarks=false
+            settings=false
             if choices then choices=nil else choices,page=PSSCandidates(),1 end
             drawBar()
-        end}
+        end,"查看画面内可跟拍的生物和船，最近的排在前面"}
         if choices then
-            if #choices==0 then label(bar,"附近没有可跟随的生物或船，收起后可重新查找",0,-84,22,450,gold) end
+            if #choices==0 then
+                label(bar,"附近没有可跟拍的生物或船",-70,-84,22,300,gold)
+                secondary(bar,"重新查找",160,-84,138,function()
+                    choices,page=PSSCandidates(),1
+                    drawBar()
+                end,38)
+            end
             local first=(page-1)*3+1
             for i=first,G.math.min(first+2,#choices) do
                 local item=choices[i]
                 local title=(names[item.entity.prefab] or "生物").." "..item.side.." "..G.math.floor(G.math.sqrt(item.d)+.5)
-                button(bar,title,(i-first-1)*155,-84,150,function()
+                local pick=secondary(bar,title,(i-first-1)*155,-84,150,function()
                     choices=nil
                     drawBar()
                     PSSPick(item)
                 end,38)
+                if i==1 then pick:SetHoverText("最近的目标") end
             end
-            if page>1 then button(bar,"<",-260,-84,44,function() page=page-1 drawBar() end,38) end
-            if first+2<#choices then button(bar,">",260,-84,44,function() page=page+1 drawBar() end,38) end
+            if page>1 then secondary(bar,"<",-260,-84,44,function() page=page-1 drawBar() end,38) end
+            if first+2<#choices then secondary(bar,">",260,-84,44,function() page=page+1 drawBar() end,38) end
         end
     end
-    if mode=="follow" and not creature and not choices and layout=="standard" and viewStamp and viewStamp~=""
-        and (scope=="health" or scope=="full") then
+    if canShowCard and not choices then
         actions[#actions+1]={expanded and "收起状态" or "目标状态",function()
             choices=nil
-            expanded=not expanded
+            settings=false expanded=not expanded
             drawBar()
         end}
         if expanded then
@@ -855,12 +959,13 @@ local function drawBar()
     for i,a in G.ipairs(actions) do
         local x,width=(i-(#actions+1)/2)*140-70,130
         if card then
-            -- Keep collapse and exit together even if roam or picking is off.
             local left=#actions-1
             x=i<=left and -222-(left-i)*108 or 222
             width=104
         end
-        button(bar,a[1],x,-42,width,a[2],38)
+        local create=a.primary and button or secondary
+        local control=create(bar,a[1],x,-42,width,a[2],38)
+        if a[3] then control:SetHoverText(a[3]) end
     end
 end
 setLayout=function(value)
@@ -868,7 +973,7 @@ setLayout=function(value)
     layout=value
     -- Keep the toolbar under the pointer for immediate undo on first use.
     if layout=="cinema" and not hintUntil then hintUntil=G.GetTime()+3 end
-    peek,choices,showMarks=false,nil,false
+    peek,choices,showMarks,settings=false,nil,false,false
     nativeHud(layout=="cinema" and active.HUD and active.HUD.controls or nil)
     drawBar()
 end
@@ -916,6 +1021,7 @@ local function attach()
             end
         end
         widget.OnUpdate=function()
+            if slide and bar==widget and not slide() then slide=nil widget:StopUpdating() end
             if drag and drag.widget==widget and widget==bar then position() end
         end
         refresh()
@@ -924,6 +1030,8 @@ local function attach()
     drawBar()
 end
 PSSView={state=function(id,roam,jump,stamp,marks,kind,vitals)
+    local previousTarget,previousCreature,previousMode=target,creature,mode
+    settings=false
     scope=vitals
     if id=="" or active~=G.ThePlayer or scope=="off" then expanded=false end
     card,nextRead,expires=nil,nil,nil
@@ -941,10 +1049,14 @@ PSSView={state=function(id,roam,jump,stamp,marks,kind,vitals)
     target=mode=="free" and G.string.sub(id,2) or id
     if active and mode=="follow" then remember(recent,target,3) end
     allowRoam,allowJump=roam,jump
+    if active and panel and panel.page==1 and panel.data and panel.data.active
+        and (previousTarget~=target or previousCreature~=creature or previousMode~=mode) then
+        panel:Draw()
+    end
     if not active then
         cancelDrag()
         if bar and bar.inst:IsValid() then bar:Kill() end
-        bar,collapsed=nil,false
+        bar,collapsed,slide=nil,false,nil
     else
         attach()
     end

@@ -42,7 +42,12 @@ function W:OnDestroy() self:Kill() end
 function W:GetRegionSize() return 100 end
 W.SetTruncatedString=W.SetString
 W.SetColour,W.SetScale,W.Set,W.SetHoverText,W.Select=noop,noop,noop,noop,noop
+function W:SetHoverText(s) self.tip=s end
 function W:SetColour(r,g,b,a) self.colour={r,g,b,a} end
+function W:SetImageNormalColour(...) self.idle={...} end
+function W:SetImageFocusColour(...) self.hover={...} end
+function W:SetTextColour(...) self.ink={...} end
+function W:SetTextFocusColour(...) self.hoverInk={...} end
 function W:GetString() return self.str end
 function W:SetScale(s) self.scale=s end
 local function button(fn,text,size)
@@ -53,7 +58,26 @@ local function button(fn,text,size)
     w.click=fn
     return w
 end
+local function checkBar(w)
+    local exit
+    for i,a in ipairs(w.children) do
+        if a.hitWidth then
+            if a.text.str=="退出观战" then
+                assert(not exit and a.x==330 and a.y==-42)
+                exit=true
+            end
+            for j=1,i-1 do
+                local b=w.children[j]
+                if b.hitWidth and a.y==b.y then
+                    assert(math.abs(a.x-b.x)*2>=a.hitWidth+b.hitWidth,a.text.str.." overlaps "..b.text.str)
+                end
+            end
+        end
+    end
+    assert(exit)
+end
 local function find(w,str)
+    if w.killed then return end
     if w.text and w.text.str==str then return w end
     for _,v in ipairs(w.children) do
         local hit=find(v,str)
@@ -110,6 +134,31 @@ local data={rank=0,can=true,version=1,rules=PSSPolicy.rules,rows={{id="one",avai
 handlers.panel(data)
 local enabled=false
 PSSShortcuts={enabled=function() return enabled end,toggle=function() enabled=not enabled end}
+local function hasLabel(text)
+    for _,v in ipairs(current.body.children) do if v.str==text then return true end end
+end
+local function personal(can,access,roam,rows,cave)
+    handlers.panel({rank=0,can=can,version=1,rules={access=access,roam=roam},rows=rows,cave=cave})
+end
+personal(false,"grant",true,data.rows)
+assert(hasLabel("请联系管理员开通观战权限") and not find(current,"跟随"))
+assert(not find(current,"组合键 关") and not hasLabel("one") and not find(current,"自由观战"))
+handlers.panel({rank=0,can=false,version=2,rules={access="admin"},rows=data.rows})
+assert(hasLabel("本房间仅管理员可观战") and not find(current,"我的观战"))
+handlers.panel({rank=0,can=false,active=true,version=3,rules={access="admin"},rows=data.rows})
+assert(find(current,"退出观战") and not find(current,"跟随"))
+personal(true,"grant",false,{},true)
+assert(hasLabel("洞穴里暂时没有可跟随的队友") and not find(current,"自由观战"))
+personal(true,"grant",true,{},false)
+assert(hasLabel("地表暂时没有可跟随的队友") and find(current,"自由观战"))
+personal(true,"grant",true,{{id="a",available=true},{id="b",available=true},{id="c",available=true},{id="one",available=true},{id="two",available=true},
+    {id="three",available=true},{id="zfour",available=true}})
+assert(hasLabel("选择一位队友开始观战") and hasLabel("7 人 · 1/2"))
+find(current,">").click()
+assert(hasLabel("7 人 · 2/2") and hasLabel("zfour"))
+handlers.panel(data)
+assert(hasLabel("one") and not find(current,">") and not find(current,"我的观战"))
+print("PASS player guidance, access rules, empty shards and shrinking roster")
 current:Draw()
 find(current,"组合键 关").click()
 assert(enabled)
@@ -287,13 +336,20 @@ PSSView.state("")
 print("PASS night vision and release from creature bar")
 
 PSSView.state("@one",true,true,"5:2","","boat")
-assert(find(root,"跟随 · 木船") and not find(root,"附近目标"))
+checkBar(root.children[#root.children])
+assert(find(root,"跟拍 · 木船") and not find(root,"生物与船"))
+commands.obpanel.localfn()
+handlers.panel({rank=0,active=true,can=true,version=1,rules=PSSPolicy.rules,rows={}})
+local matching=false
+for _,v in ipairs(current.body.children) do
+    if v.str=="跟拍 · 木船" then matching=true end
+end
+assert(matching and find(current,"退出观战"))
+current:Close()
 find(root,"解除跟随").click()
 assert(sent[2]=="creature" and sent[3]=="" and sent[4]=="5:2")
-PSSView.state("@one",true,false,"5:3","","")
-assert(not find(root,"附近目标"))
 PSSView.state("")
-print("PASS nearby control, wooden boat label, release and disabled jumps")
+print("PASS wooden boat label and release")
 
 local picked,scans=nil,0
 function PSSCandidates()
@@ -305,8 +361,12 @@ end
 function PSSPick(item) picked=item.d end
 PSSView.state("@one",true,true,"6:1","","")
 assert(scans==0 and not find(root,"附近目标"))
+assert(find(root,"自由观战") and find(root,"恢复跟随").tip:find("one"))
+assert(find(root,"退出观战").x==330 and find(root,"退出观战").y==-42)
 find(root,"生物与船").click()
+checkBar(root.children[#root.children])
 assert(find(root,"兔子 左 3") and not find(root,"兔子 左 4"))
+assert(find(root,"兔子 左 1").tip:find("最近"))
 find(root,"机位").click()
 assert(not find(root,"兔子 左 3"))
 find(root,"生物与船").click()
@@ -319,6 +379,18 @@ for _,w in ipairs(root.children) do
 end
 find(root,"兔子 左 4").click()
 assert(picked==16 and scans==2 and not find(root,"兔子 左 4"))
+PSSView.state("@one",true,false,"6:2","","")
+assert(not find(root,"生物与船") and find(root,"退出观战").x==330)
+local candidates=PSSCandidates
+PSSCandidates=function() return {} end
+PSSView.state("@one",true,true,"6:3","","")
+find(root,"生物与船").click()
+PSSCandidates=candidates
+checkBar(root.children[#root.children])
+find(root,"重新查找").click()
+find(root,"兔子 左 1").click()
+assert(picked==1 and scans==3)
+print("PASS stable exit, permission gating and empty nearby list refresh")
 PSSView.state("")
 print("PASS local shortcut switch, paged picks, slot exclusion and one scan per open")
 
@@ -404,6 +476,12 @@ commands.obpanel.localfn()
 data.active=true
 handlers.panel(data)
 assert(find(current,"退出观战") and find(current,"自由观战"))
+assert(hasLabel("正在跟随") and not find(current,"跟随"))
+PSSView.state("two",true,true)
+assert(find(current,"跟随") and not hasLabel("正在跟随"))
+PSSView.state("one",true,true)
+assert(hasLabel("正在跟随"))
+print("PASS current teammate marked without duplicate follow and refreshed on target change")
 find(current,"恢复标准界面").click()
 assert(not find(current,"恢复标准界面") and c.inv:IsVisible())
 current:Close()
@@ -445,6 +523,7 @@ for _,v in ipairs(stats.children) do
     assert(v.y>=-42)
     if v.y==-42 and v.text then assert(math.abs(v.x)>=222) end
 end
+checkBar(stats)
 assert(shade and shade.width==330 and shade.clickable==false and shade.tint[4]<1)
 assert(find(stats,"退出观战").x==330 and find(stats,"收起状态").x==222)
 print("PASS two-row target readout with non-interactive shade and clear action lanes")
@@ -793,33 +872,19 @@ assert(not enabled and not find(current,"组合键 关") and not find(current,"�
 current:Close()
 print("PASS direct ordinary roster, staff tabs and editable search without extra requests")
 
-local function checkActions(w)
-    local exit=find(w,"退出观战")
-    assert(exit and exit.x==330 and exit.y==-42)
-    for i,a in ipairs(w.children) do
-        if a.hitWidth then
-            for j=1,i-1 do
-                local b=w.children[j]
-                if b.hitWidth and a.y==b.y then
-                    assert(math.abs(a.x-b.x)>=(a.hitWidth+b.hitWidth)/2)
-                end
-            end
-        end
-    end
-end
 for _,id in ipairs({"p1","@p1","@"}) do
     for _,flags in ipairs({{false,false},{true,false},{true,true}}) do
         PSSView.state(id,flags[1],flags[2],"stamp","111","","full")
         local w=newroot.children[#newroot.children]
-        checkActions(w)
-        if find(w,"目标状态") then find(w,"目标状态").click() checkActions(w) end
+        checkBar(w)
+        if find(w,"目标状态") then find(w,"目标状态").click() checkBar(w) end
         if flags[2] then
             find(w,"生物与船").click()
-            checkActions(w)
+            checkBar(w)
             assert(not find(w,"收起状态") and not find(w,"附近目标"))
             find(w,"兔子 左 1").click()
             assert(picked==1)
-            checkActions(w)
+            checkBar(w)
             if id=="p1" then assert(find(w,"收起状态")) end
         else
             assert(not find(w,"生物与船"))
@@ -828,3 +893,80 @@ for _,id in ipairs({"p1","@p1","@"}) do
     end
 end
 print("PASS fixed exit, disjoint action hitboxes and nearest choice from a single picker")
+do
+    function W:GetScale() return {x=1,y=1} end
+    W.StartUpdating,W.StopUpdating=noop,noop
+    local speed=100
+    PSSSpeed={read=function() return speed end,adjust=function(n) speed=n end}
+    local level=80
+    PSSNight.full=function() return night end
+    PSSNight.brightness=function() return level end
+    PSSNight.adjust=function(n) level=n end
+    PSSView.state("@two",true,true,"7:1")
+    local b=newroot.children[#newroot.children]
+    find(b,"移位").click()
+    local settingsButton=find(b,"设置")
+    assert(settingsButton.idle[1]<.3 and settingsButton.ink[1]>.9)
+    assert(settingsButton.hover[1]==1 and settingsButton.hoverInk[1]<.2)
+    assert(not find(b,"恢复跟随").idle and not find(b,"退出观战").idle)
+    assert(not find(b,"自由观战").idle and find(b,"机位").idle)
+    settingsButton.click()
+    local strips=0
+    for _,w in ipairs(b.children) do
+        if w.width==466 then assert(w.clickable==false) strips=strips+1 end
+    end
+    assert(strips==2)
+    print("PASS spectator secondary contrast, primary actions and nonblocking slider backing")
+    checkBar(b)
+    b.inst.refresh() assert(b.y==-314)
+    edgeY,alpha=150,1
+    line.GetWorldPosition=function() return {y=edgeY} end
+    c.networkchatqueue={widget_rows={line},IsVisible=yes,CalculateChatAlpha=function() return alpha end}
+    b.inst.refresh() assert(b.y==-33)
+    alpha=0 b.inst.refresh() assert(b.y==-314)
+    c.networkchatqueue=nil
+    print("PASS chat clears both slider rows and bottom dock returns after fade")
+    assert(not find(b,"重置"))
+    for _,w in ipairs(b.children) do
+        if w.y==-126 and w.down then mouse.x=500 down=true w.down() down=false b:OnUpdate() end
+    end
+    assert(speed==55)
+    find(b,"全速").click() assert(speed==100)
+    find(b,"夜视").click()
+    local track
+    for _,w in ipairs(b.children) do if w.y==-84 and w.down then track=w end end
+    mouse.x=400 down=true track.down()
+    assert(level==20)
+    mouse.x=600 b:OnUpdate() assert(level==100)
+    down=false b:OnUpdate()
+    find(b,"重置").click() assert(level==80)
+    find(b,"关闭").click() assert(not find(b,"重置"))
+    PSSView.state("")
+    print("PASS folded brightness drag, reset and native mode")
+    PSSView.state("two",false,false,"8:1")
+    b=newroot.children[#newroot.children]
+    find(b,"设置").click()
+    assert(not find(b,"全速") and find(b,"重置"))
+    for _,w in ipairs(b.children) do assert(w.y~=-126 or not w.down) end
+    PSSView.state("two",true,false,"8:2")
+    find(b,"设置").click()
+    assert(find(b,"全速"))
+    PSSView.state("")
+    print("PASS movement slider follows host permission")
+end
+
+do
+    PSSView.state("two",true,true,"9:1","","","full")
+    local b=newroot.children[#newroot.children]
+    find(b,"目标状态").click()
+    local prior=sent
+    find(b,PSSNight.label()).click()
+    assert(sent==prior and find(b,PSSNight.label()))
+    PSSView.state("@two",true,true,"9:2","","","full")
+    find(b,"设置").click()
+    assert(find(b,"全速"))
+    PSSView.state("two",true,true,"9:3","","","full")
+    assert(find(b,"收起状态"))
+    PSSView.state("")
+    print("PASS vision toggles preserve card and free movement exposes settings")
+end

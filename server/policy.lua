@@ -109,6 +109,14 @@ local function pack(draft)
     end
     return G.table.concat(chars)
 end
+local function applyRules(values)
+    local changed=false
+    for k,v in G.pairs(values) do
+        if rules[k]~=v then rules[k],changed=v,true end
+    end
+    if changed then revision=revision+1 end
+    return true
+end
 local function configure(actor,version,token)
     if rank(actor)~=2 or version~=revision or G.type(token)~="string" or #token~=#fields then return false end
     local draft={}
@@ -117,15 +125,11 @@ local function configure(actor,version,token)
         if v==nil then return false end
         draft[key]=v
     end
-    for k,v in G.pairs(draft) do rules[k]=v end
-    revision = revision+1
-    return true
+    return applyRules(draft)
 end
 local function restoreDefaults(actor,version)
     if rank(actor)~=2 or version~=revision then return false end
-    for k,v in G.pairs(defaults) do rules[k]=v end
-    revision=revision+1
-    return true
+    return applyRules(defaults)
 end
 -- Session clocks advance locally. Everything else displayed in a row, and
 -- the revision guarding settings edits, must match before skipping a redraw.

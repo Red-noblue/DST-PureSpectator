@@ -1,5 +1,21 @@
 # Changelog · 更新记录
 
+## Unreleased · 观战视野实验
+
+- 按住方向键从跟随进入自由移动时，不再因服务器确认而停住。聊天提示出错也能正常释放镜头。
+- 自由观战时恢复设置入口，底部浮条按展开行数留出空间。切换视野保留目标状态卡，重复保存相同的服务器配置不再打断其他人的操作。
+- 目标视觉组件消失后撤销其夜视和护目镜效果。被冻结的角色属性组件更换时安全退出。减少同一次跟随中的重复可见性检查和禁用移动时的输入查询。
+
+- 进入观战途中被打断时停止冻结和地图隔离。物品在两名观战者之间转移后，最后一人退出时还原物品方法。
+- 视野查询出错后间隔一秒重试，切换目标立即解除等待。移动指令绑定当前视角，避免旧按键打断新跟随。开发版协议已更新，客户端与服务器须同时升级至 0.8.0-integration-dev.1。
+
+- 修复天气组件提前销毁可能中断观战退出的问题。视觉组件重建后重新应用当前视野，角色异常移除时释放随身物品的临时保护。
+
+- 在折叠设置中增加自由移速调节。观战期间暂停常规角色属性变化与入场时携带物品的部分消耗，退出时撤销。详见[实验边界](docs/vision-layers.md)。
+
+- 用原生与完全两种视野替换三档夜视。默认进入原生视野，尝试同步目标的夜视与护目镜标志。完全视野可在「设置」调节亮度，退出时清理。本地偏好仅保留到当前游戏实例结束。
+- Development only. Native mode mirrors two target vision flags. Full mode adds a local brightness slider and suppresses selected overlays and weather emitters. See [experiment notes](docs/vision-layers.md).
+
 ## 0.8.0-rc1 · Local candidate · 本地候选版
 
 - Show up to six players per page with smaller portraits. 玩家名单改为三列两行，末行居中，生物与船仍在观战浮条中选择。
