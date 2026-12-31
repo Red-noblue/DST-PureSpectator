@@ -702,3 +702,36 @@ personal(5)
 find(current,"跟随").click()
 assert(sent[3]=="p1")
 print("PASS persisted pins reload without carrying recent follows into the new world")
+
+local function summaryIs(text)
+    for _,child in ipairs(current.body.children) do
+        if child.x==-225 and child.y==207 and child.str==text then return true end
+    end
+end
+personal(8)
+assert(summaryIs("8 人 · 1/3"))
+find(current,">").click()
+find(current,">").click()
+assert(summaryIs("8 人 · 3/3"))
+handlers.panel(roster(6))
+assert(summaryIs("6 人 · 2/2") and not find(current,">"))
+handlers.panel(roster(7))
+find(current,"搜索").click()
+current.input="Twin"
+current.accept()
+assert(summaryIs("匹配 1 人") and not find(current,"<"))
+handlers.panel(roster(1))
+assert(summaryIs("匹配 0 人") and find(current,"清除搜索"))
+find(current,"清除搜索").click()
+assert(not summaryIs("匹配 0 人") and find(current,"跟随"))
+current:Close()
+print("PASS roster count, final page clamping and empty result recovery after departures")
+personal(8)
+local portraits,names=0,0
+for _,child in ipairs(current.body.children) do
+    if child.scale==1.60 and child.y==20 then portraits=portraits+1 end
+    if child.y==-62 and child.str then names=names+1 end
+end
+assert(portraits==3 and names==3)
+current:Close()
+print("PASS three portraits with separate nickname and action rows")

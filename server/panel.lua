@@ -336,12 +336,19 @@ function Panel:Personal()
     end
     local drawId=self.drawId
     local first,last=self:Pages(list,3)
+    if #list>3 or self.query then
+        local pages=G.math.max(1,G.math.ceil(#list/3))
+        local page=G.math.floor(self.offset/3)+1
+        local summary=self.query and ("匹配 "..#list.." 人") or (#list.." 人")
+        if pages>1 then summary=summary.." · "..page.."/"..pages end
+        label(b,summary,-225,207,20,136,gold)
+    end
     if #list==0 then label(b,self.query and "没有匹配的玩家" or "本分片暂无可跟随的玩家",0,5,25) end
     for i=first,last do
         local id=list[i].id
         local x=(i-(first+last)/2)*258
-        badge(b,id,x,16,1.85)
-        label(b,name(id),x,-58,26,218)
+        badge(b,id,x,20,1.60)
+        label(b,name(id),x,-62,26,218)
         if d.can then
             local pinned=indexOf(favourites,id)
             local function valid()
