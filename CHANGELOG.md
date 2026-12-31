@@ -1,13 +1,17 @@
 # Changelog · 更新记录
 
-## 0.8.0-dev · Unreleased · 开发中
+## 0.8.0-rc1 · Local candidate · 本地候选版
 
 - Simplify the roster, allow editing a search and combine creature and boat selection. 普通玩家直达名单，支持修改搜索词，统一生物与船入口，展开时固定退出位置。
 - Show roster page and match counts in the personal panel. 多页名单显示人数与页码，搜索后显示匹配人数。
 - Add local favourites, recent targets and name search for larger rosters. 「我的观战」支持本机收藏、本局最近跟随和多人名单搜索。
 - Keep the bottom toolbar clear of native chat messages. 底部浮条自动避让原生聊天消息，淡出后归位。
+- Rename collapse and dock controls. 「收起」和「移位」替代原符号与单字按钮。
+
+## 0.8.0-beta.1 · Public beta · 公开测试版
+
 - Use native icons and flag target health at 30% or below. 状态卡使用原生图标，目标生命不高于 30% 时显示静默提醒。
-- Drag the spectator toolbar between top and bottom docks. 标准模式下拖动「移位」可上下停靠，客户端记住方向，可从个人面板恢复顶部。
+- Drag the spectator toolbar between top and bottom docks. 标准模式下拖动「移」可上下停靠，客户端记住方向，可从个人面板恢复顶部。
 - Keep target stats on the second toolbar row with a translucent backdrop. 目标状态移至操作栏第二行，增加半透明深色底。
 - Add optional target percentages with per-shard access control. 目标状态卡默认关闭，服主可仅开放生命或开放生命、饥饿和理智。
 - Add session-local standard and cinematic spectator layouts with independent toolbar collapse. Restore the standard HUD from the personal panel. 新增[沉浸式观战](docs/immersive-080.md)，可在悬浮栏直接切换标准和电影模式，独立收起操作栏，在「我的观战」恢复标准界面。

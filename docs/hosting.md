@@ -70,3 +70,9 @@ To test from source, skip the Workshop download and copy [server](../server) to 
 1. 停止地表和洞穴，备份整个集群与对应版本的模组。在使用独立端口的副本上试升级。
 2. 两个分片一起升级。邀请玩家前分别检查准入、移动、速度、观战上限和管理员。旧档缺失字段继承开服设置。仅恢复以非空用户 ID 为键、值为布尔型 `true` 的长期授权与观战管理员身份。
 3. 回退前停止两个分片，同时恢复配套的集群备份与模组。避免混用不同时间点的地表和洞穴存档。
+
+## 0.8.0 · Target stats / 目标状态
+
+Set `vitals` in each shard’s `configuration_options`. Use `"off"` (default), `"health"` or `"full"`. Tell players which stats are shared.
+
+在各分片的 `configuration_options` 中设置 `vitals`。默认 `"off"` 关闭，`"health"` 仅生命，`"full"` 开放生命、饥饿和理智。请提前告知玩家。

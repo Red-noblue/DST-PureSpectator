@@ -26,6 +26,7 @@ lua5.1 tests/server-domain.lua
 lua5.1 tests/server-cleanup.lua
 lua5.1 tests/server-reconnect.lua
 lua5.1 tests/server-retention.lua
+lua5.1 tests/upgrade-policy.lua server/policy.lua
 ```
 
 Windows users can use Lua 5.1's lua.exe and check each file separately with luac.exe. No Steam account is needed for these tests.
