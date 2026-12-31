@@ -28,7 +28,9 @@ The in-game panel uses Chinese labels. Here’s what to click.
 
 ### Creatures, boats and saved viewpoints
 
-Choose **选择目标** to browse nearby creatures and boats. **附近目标** picks the nearest supported target on screen within 20 units. Movement changes the framing without controlling the creature. Boat tracking requires ocean movement.
+In the development build, choose **跟拍附近** and select a creature or boat. The closest eligible target appears first. If the list is empty, use **重新查找** to refresh. **停止跟拍** returns to free view. **恢复跟随** follows your teammate again.
+
+In the Workshop beta, choose **选择目标** to browse nearby creatures and boats. **附近目标** picks the nearest supported target on screen within 20 units. Movement changes the framing without controlling the creature. Boat tracking requires ocean movement.
 
 Switching between camp and the docks? With roaming and teleport enabled, select **机位** in free view to save up to three viewpoints. They clear when you exit and never change your return point.
 

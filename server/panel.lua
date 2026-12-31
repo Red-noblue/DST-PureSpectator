@@ -223,14 +223,20 @@ function Panel:Pages(list,size)
     end
     return self.offset+1,G.math.min(n,self.offset+size)
 end
+local names={boat="木船",rabbit="兔子",chester="切斯特",glommer="格罗姆",beefalo="牛",dragonfly="龙蝇"}
+local function viewTitle()
+    if creature then return "跟拍 · "..(names[creature] or "生物") end
+    if mode=="free" then return "自由观战" end
+    local player=client(target)
+    return player and player.name and "跟随 · "..player.name or "跟随中"
+end
 function Panel:Personal()
     local b,d=self.body,self.data
     local list={}
     for _,r in G.ipairs(d.rows) do
         if r.available then list[#list+1]=r end
     end
-    local status=not d.can and "尚无观战权限" or not d.active and "未观战"
-        or mode=="free" and "自由移动" or "跟随中 · "..name(target)
+    local status=not d.can and "请联系管理员授权" or not d.active and "未观战" or viewTitle()
     label(b,status,-72,105,26,bottom and 278 or 470,gold)
     if bottom then
         button(b,"恢复顶部",-310,105,144,function()
@@ -246,7 +252,7 @@ function Panel:Personal()
         end,36):SetHoverText("仅本次世界。Shift + ↑ 开关，← → 切人，空格恢复，F 选目标。可能与其他模组冲突。")
     end
     local first,last=self:Pages(list,3)
-    if #list==0 then label(b,"本分片暂无可跟随的玩家",0,5,25) end
+    if #list==0 then label(b,"当前世界暂无可跟随的玩家",0,5,25) end
     for i=first,last do
         local id=list[i].id
         local x=(i-(first+last)/2)*258
@@ -463,7 +469,6 @@ AddClassPostConstruct("screens/playerstatusscreen",function(board)
     end
 end)
 
-local names={boat="木船",rabbit="兔子",chester="切斯特",glommer="格罗姆",beefalo="牛",dragonfly="龙蝇"}
 local choices,page
 -- Local to this spectator session. Leave chat, names and the HUD root alone.
 local hint,hintUntil
@@ -617,20 +622,13 @@ local function drawBar()
         button(bar,"展开观战",0,0,124,function() collapsed=false drawBar() end,38)
         return
     end
-    local title=mode=="free" and (target=="" and "自由观战" or "自由 · "..name(target)) or "跟随 · "..name(target)
-    if not creature and allowRoam and allowJump and PSSNearest then
-        button(bar,"附近目标",301,0,104,PSSNearest,38)
-    end
-    if creature then
-        title="跟随 · "..(names[creature] or "生物")
-        button(bar,"解除",301,0,104,function() send("request","creature","",viewStamp) end,38)
-    end
-    button(bar,"<",-172,0,43,function() act(-1) end,39)
+    button(bar,"退出观战",301,0,104,function() act("exit") end,38):SetHoverText("结束观战，返回原位")
+    button(bar,"<",-172,0,43,function() act(-1) end,39):SetHoverText("上一位玩家")
     local center=button(bar,"",0,0,286,open,40)
-    center.text:SetTruncatedString(title,253,22,true)
-    center:SetHoverText("打开观战面板")
-    button(bar,">",172,0,43,function() act(1) end,39)
-    button(bar,"–",220,0,40,function() choices=nil collapsed=true drawBar() end,36)
+    center.text:SetTruncatedString(viewTitle(),253,22,true)
+    center:SetHoverText("选择要跟随的玩家")
+    button(bar,">",172,0,43,function() act(1) end,39):SetHoverText("下一位玩家")
+    button(bar,"–",220,0,40,function() choices=nil collapsed=true drawBar() end,36):SetHoverText("收起操作栏")
     local canShowCard=mode=="follow" and not creature and layout=="standard" and viewStamp and viewStamp~=""
         and (scope=="health" or scope=="full")
     if PSSNight then
@@ -661,8 +659,10 @@ local function drawBar()
     end
     local actions={}
     if mode=="free" and target~="" then
-        actions[#actions+1]={"恢复跟随",function() act(2) end}
-        if allowJump then actions[#actions+1]={"传送至目标",function() act("jump",target) end} end
+        local player=client(target)
+        local who=player and player.name or "上次跟随的玩家"
+        actions[#actions+1]={"恢复跟随",function() act(2) end,"继续跟随 "..who}
+        if allowJump then actions[#actions+1]={"传送至目标",function() act("jump",target) end,"移到 "..who.." 身边，保持自由观战"} end
     elseif mode=="follow" and allowRoam then
         actions[#actions+1]={"自由移动",function() act("free") end}
     end
@@ -692,23 +692,33 @@ local function drawBar()
             end
         end
     end
-    if not creature and allowRoam and allowJump and PSSCandidates then
-        actions[#actions+1]={choices and "收起目标" or "选择目标",function()
+    if creature then
+        actions[#actions+1]={"停止跟拍",function() send("request","creature","",viewStamp) end,"回到自由观战"}
+    elseif allowRoam and allowJump and PSSCandidates then
+        actions[#actions+1]={choices and "收起列表" or "跟拍附近",function()
             showMarks=false
-            settings=false if choices then choices=nil else choices,page=PSSCandidates(),1 end
+            settings=false
+            if choices then choices=nil else choices,page=PSSCandidates(),1 end
             drawBar()
-        end}
+        end,"查看画面内可跟拍的生物和船，最近的排在前面"}
         if choices then
-            if #choices==0 then label(bar,"暂无附近目标，收起后可重新查找",0,-84,22,450,gold) end
+            if #choices==0 then
+                label(bar,"附近没有可跟拍的生物或船",-70,-84,22,300,gold)
+                button(bar,"重新查找",160,-84,138,function()
+                    choices,page=PSSCandidates(),1
+                    drawBar()
+                end,38)
+            end
             local first=(page-1)*3+1
             for i=first,G.math.min(first+2,#choices) do
                 local item=choices[i]
                 local title=(names[item.entity.prefab] or "生物").." "..item.side.." "..G.math.floor(G.math.sqrt(item.d)+.5)
-                button(bar,title,(i-first-1)*155,-84,150,function()
+                local pick=button(bar,title,(i-first-1)*155,-84,150,function()
                     choices=nil
                     drawBar()
                     PSSPick(item)
                 end,38)
+                if i==1 then pick:SetHoverText("最近的目标") end
             end
             if page>1 then button(bar,"<",-260,-84,44,function() page=page-1 drawBar() end,38) end
             if first+2<#choices then button(bar,">",260,-84,44,function() page=page+1 drawBar() end,38) end
@@ -746,16 +756,15 @@ local function drawBar()
             refreshCard()
         end
     end
-    actions[#actions+1]={"退出观战",function() act("exit") end}
     for i,a in G.ipairs(actions) do
         local x,width=(i-(#actions+1)/2)*143,138
         if card then
-            -- Keep collapse and exit together even if roam or picking is off.
-            local left=#actions-2
-            x=i<=left and -222-(left-i)*108 or 222+(i-left-1)*108
+            local left=#actions-1
+            x=i<=left and -222-(left-i)*108 or 222
             width=104
         end
-        button(bar,a[1],x,-42,width,a[2],38)
+        local control=button(bar,a[1],x,-42,width,a[2],38)
+        if a[3] then control:SetHoverText(a[3]) end
     end
 end
 setLayout=function(value)
