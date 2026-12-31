@@ -4,6 +4,8 @@
 
 **[Subscribe on Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3864144182)** · [简体中文](README.zh-CN.md) · [Report a bug or request a feature](https://github.com/Red-noblue/DST-PureSpectator/issues/new/choose) · [Contribute](CONTRIBUTING.md)
 
+**0.8.0 development build** · Players go straight to the roster. A single creature and boat picker replaces both older target buttons described below. The nearest candidate appears first. [Development notes](docs/immersive-080.md)
+
 Watch a teammate sail, explore or fight a boss in **Don't Starve Together** while your character stays alive. Follow a player on the same shard, move freely, then return to your starting point.
 
 **Platform support** · Development and testing prioritize Windows clients. For macOS, use the Steam Workshop release. We do not maintain a separate installation workflow for local Mac development builds.

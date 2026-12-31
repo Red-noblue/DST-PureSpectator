@@ -4,6 +4,8 @@
 
 **[前往 Steam 创意工坊订阅](https://steamcommunity.com/sharedfiles/filedetails/?id=3864144182)** · [English](README.md) · [反馈问题或建议](https://github.com/Red-noblue/DST-PureSpectator/issues/new/choose) · [参与开发](CONTRIBUTING.md)
 
+**0.8.0 开发版** · 普通玩家打开面板即可选人。「生物与船」合并了下文旧版的两个目标入口，第一项为最近候选。[开发版操作说明](docs/immersive-080.md)
+
 在《饥荒联机版》里活着观战队友。跟船出海、观察走位，或自由移动查看周围情况。退出时回到开始观战的位置。
 
 **平台说明**　优先开发和验证 Windows 客户端。macOS 玩家可使用创意工坊订阅版，暂不单独维护 Mac 本地开发版的安装流程。

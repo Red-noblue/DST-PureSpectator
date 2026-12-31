@@ -45,8 +45,9 @@ W.SetColour,W.SetScale,W.Set,W.SetHoverText,W.Select=noop,noop,noop,noop,noop
 function W:SetColour(r,g,b,a) self.colour={r,g,b,a} end
 function W:GetString() return self.str end
 function W:SetScale(s) self.scale=s end
-local function button(fn,text)
+local function button(fn,text,size)
     local w=W()
+    w.hitWidth=size and size[1]
     w.text=W()
     w.text:SetString(text)
     w.click=fn
@@ -240,7 +241,7 @@ assert(sent[2]=="free")
 PSSView.state("@one",true,true)
 find(hud.controls.top_root,"传送至目标").click()
 assert(sent[2]=="jump" and sent[3]=="one")
-find(hud.controls.top_root,"–").click()
+find(hud.controls.top_root,"收起").click()
 find(hud.controls.top_root,"展开观战").click()
 find(hud.controls.top_root,"退出观战").click()
 assert(sent[2]=="exit")
@@ -272,19 +273,14 @@ find(root,"夜视").click()
 assert(night)
 find(root,"关夜视").click()
 assert(not night)
-find(root,"解除").click()
+find(root,"解除跟随").click()
 assert(sent[2]=="creature" and sent[3]=="" and sent[4]=="4:1")
 PSSView.state("")
 print("PASS night vision and release from creature bar")
 
-local selects=0
-PSSNearest=function() selects=selects+1 end
-PSSView.state("@one",true,true,"5:1","","")
-find(root,"附近目标").click()
-assert(selects==1)
 PSSView.state("@one",true,true,"5:2","","boat")
 assert(find(root,"跟随 · 木船") and not find(root,"附近目标"))
-find(root,"解除").click()
+find(root,"解除跟随").click()
 assert(sent[2]=="creature" and sent[3]=="" and sent[4]=="5:2")
 PSSView.state("@one",true,false,"5:3","","")
 assert(not find(root,"附近目标"))
@@ -300,12 +296,12 @@ function PSSCandidates()
 end
 function PSSPick(item) picked=item.d end
 PSSView.state("@one",true,true,"6:1","","")
-assert(scans==0)
-find(root,"选择目标").click()
+assert(scans==0 and not find(root,"附近目标"))
+find(root,"生物与船").click()
 assert(find(root,"兔子 左 3") and not find(root,"兔子 左 4"))
 find(root,"机位").click()
 assert(not find(root,"兔子 左 3"))
-find(root,"选择目标").click()
+find(root,"生物与船").click()
 for _,w in ipairs(root.children) do
     if not w.killed then
         for _,btn in ipairs(w.children) do
@@ -355,7 +351,7 @@ TheInput=nil overlay.inst.refresh()
 assert(overlay:IsVisible())
 find(overlay,"标准界面").click()
 assert(c.inv:IsVisible() and c.status:IsVisible() and not c.craftingmenu:IsVisible() and not sent)
-find(overlay,"–").click()
+find(overlay,"收起").click()
 assert(c.inv:IsVisible() and find(overlay,"展开观战"))
 find(overlay,"电影模式").click()
 assert(not c.inv:IsVisible() and find(overlay,"展开观战"))
@@ -514,7 +510,7 @@ function W:GetScale() return {y=scale} end
 dofile("server/panel.lua")
 PSSView.state("one",true,true)
 local dock=newroot.children[#newroot.children]
-local grip=find(dock,"移")
+local grip=find(dock,"移位")
 sent=nil
 mouse.y=570 down=true grip.down()
 mouse.y=565 down=false dock.inst.refresh()
@@ -555,7 +551,7 @@ scale=1 dock.inst.refresh()
 assert(dock.y==-400)
 find(dock,"电影模式").click()
 dock.inst.refresh()
-assert(dock.y==-133 and not find(dock,"移"))
+assert(dock.y==-133 and not find(dock,"移位"))
 find(dock,"标准界面").click()
 dock.inst.refresh()
 assert(dock.y==-400)
@@ -585,13 +581,13 @@ dock.inst.refresh()
 assert(dock.y==-314)
 find(dock,"收起机位").click()
 dock.inst.refresh()
-mouse.y=200 down=true find(dock,"移").down()
+mouse.y=200 down=true find(dock,"移位").down()
 mouse.y=530 dock:OnUpdate()
 assert(dock.y==-70)
 blocked=true dock:OnUpdate()
 assert(dock.y==-400 and saved=="top")
 blocked=false
-mouse.y=200 find(dock,"移").down()
+mouse.y=200 find(dock,"移位").down()
 mouse.y=530 dock:OnUpdate()
 PSSView.state("")
 down=false dock:OnUpdate()
@@ -600,7 +596,7 @@ print("PASS persisted dock, bookmark clearance and drag cancellation on focus lo
 
 PSSView.state("one",true,true)
 dock=newroot.children[#newroot.children]
-grip=find(dock,"移")
+grip=find(dock,"移位")
 grip.click()
 dock.inst.refresh()
 assert(dock.y==-33 and saved=="top")
@@ -622,7 +618,7 @@ end
 local aliases={p1="Twin",p2="Twin",p7="兔子[ABC%"}
 TheNet.GetClientTableForUser=function(_,id) return {name=aliases[id] or id} end
 package.loaded["screens/redux/inputdialog"]=function(_,buttons)
-    return {accept=buttons[1].cb,cancel=buttons[2].cb,GetActualString=function(self) return self.input end}
+    return {accept=buttons[1].cb,cancel=buttons[2].cb,OverrideText=function(self,s) self.input=s end,GetActualString=function(self) return self.input end}
 end
 dofile("server/panel.lua")
 local function roster(n,can)
@@ -735,3 +731,67 @@ end
 assert(portraits==3 and names==3)
 current:Close()
 print("PASS three portraits with separate nickname and action rows")
+
+personal(8)
+assert(not find(current,"我的观战") and not find(current,"观战管理"))
+assert(find(current,"跟随").hitWidth>find(current,"收藏").hitWidth)
+find(current,"搜索").click()
+current.input="兔子[AbC%"
+current.accept()
+local filter=find(current,"搜：兔子[AbC%")
+assert(filter and find(current,"清除搜索"))
+filter.click()
+assert(current.input=="兔子[AbC%")
+current.input="Twin"
+current.cancel()
+assert(find(current,"搜：兔子[AbC%"))
+find(current,"搜：兔子[AbC%").click()
+current.input="Twin"
+current.accept()
+assert(find(current,"搜：Twin") and not sent)
+local staff=roster(8)
+staff.rank=1
+handlers.panel(staff)
+assert(find(current,"我的观战") and find(current,"权限管理") and not find(current,"服务器设置"))
+find(current,"组合键 关").click()
+handlers.panel(roster(8,false))
+find(current,"组合键 开").click()
+assert(not enabled and not find(current,"组合键 关") and not find(current,"跟随"))
+current:Close()
+print("PASS direct ordinary roster, staff tabs and editable search without extra requests")
+
+local function checkActions(w)
+    local exit=find(w,"退出观战")
+    assert(exit and exit.x==330 and exit.y==-42)
+    for i,a in ipairs(w.children) do
+        if a.hitWidth then
+            for j=1,i-1 do
+                local b=w.children[j]
+                if b.hitWidth and a.y==b.y then
+                    assert(math.abs(a.x-b.x)>=(a.hitWidth+b.hitWidth)/2)
+                end
+            end
+        end
+    end
+end
+for _,id in ipairs({"p1","@p1","@"}) do
+    for _,flags in ipairs({{false,false},{true,false},{true,true}}) do
+        PSSView.state(id,flags[1],flags[2],"stamp","111","","full")
+        local w=newroot.children[#newroot.children]
+        checkActions(w)
+        if find(w,"目标状态") then find(w,"目标状态").click() checkActions(w) end
+        if flags[2] then
+            find(w,"生物与船").click()
+            checkActions(w)
+            assert(not find(w,"收起状态") and not find(w,"附近目标"))
+            find(w,"兔子 左 1").click()
+            assert(picked==1)
+            checkActions(w)
+            if id=="p1" then assert(find(w,"收起状态")) end
+        else
+            assert(not find(w,"生物与船"))
+        end
+        PSSView.state("")
+    end
+end
+print("PASS fixed exit, disjoint action hitboxes and nearest choice from a single picker")
