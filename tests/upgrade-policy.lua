@@ -1,4 +1,4 @@
--- Usage: lua5.1 tests/upgrade-policy.lua path/to/v0.7.0-rc1/server/policy.lua
+-- Usage: lua5.1 tests/upgrade-policy.lua path/to/previous/server/policy.lua
 local previous=assert(arg[1],"provide a trusted previous policy file")
 local host,guest,manager,temp={userid="host"},{userid="guest"},{userid="mgr"},{userid="tmp"}
 TheNet={GetClientTableForUser=function(_,id) return {admin=id==host.userid} end}
@@ -22,6 +22,8 @@ assert(old.change(host,guest,"long"))
 assert(old.change(host,temp,"temp"))
 assert(old.change(host,manager,"promote"))
 local options={access="grant",roam=true,ocean=false,jump=false,speed=6,limit=2,notify=true}
+-- Older releases have no target status field. Exercise an explicit override when supported.
+if old.rules.vitals~=nil then options.vitals="health" end
 assert(old.configure(host,old.version(),old.pack(options)))
 local snapshot=save()
 local function verify(policy)
@@ -31,6 +33,7 @@ local function verify(policy)
 end
 local rc,saveRC=open("server/policy.lua",snapshot)
 verify(rc)
+assert(rc.rules.vitals==(options.vitals or "off"))
 local roundtrip=saveRC()
 assert(rc.change(host,guest,"revoke"))
 assert(rc.restoreDefaults(host,rc.version()))

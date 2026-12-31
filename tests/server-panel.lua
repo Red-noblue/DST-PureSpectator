@@ -45,8 +45,9 @@ W.SetColour,W.SetScale,W.Set,W.SetHoverText,W.Select=noop,noop,noop,noop,noop
 function W:SetColour(r,g,b,a) self.colour={r,g,b,a} end
 function W:GetString() return self.str end
 function W:SetScale(s) self.scale=s end
-local function button(fn,text)
+local function button(fn,text,size)
     local w=W()
+    w.hitWidth=size and size[1]
     w.text=W()
     w.text:SetString(text)
     w.click=fn
@@ -59,7 +60,12 @@ local function find(w,str)
         if hit then return hit end
     end
 end
-package.loaded["widgets/redux/templates"]={ScreenRoot=W,CurlyWindow=function(x,y) assert(x==940*(5/6) and y==425) return W() end,BackgroundTint=W,StandardButton=button}
+package.loaded["widgets/redux/templates"]={ScreenRoot=W,CurlyWindow=function(x,y,title)
+    assert(x==940*(5/6) and y==425 and title==nil)
+    local w=W()
+    w.top_crown_fg,w.top_crown_bg,w.bottom_crown=W(),W(),W()
+    return w
+end,BackgroundTint=W,StandardButton=button}
 for _,s in ipairs({"widget","screen","text","playerbadge","image"}) do package.loaded["widgets/"..s]=W end
 package.loaded["screens/redux/popupdialog"]=function(_,_,buttons) return {accept=buttons[1].cb,cancel=buttons[2].cb} end
 local hud={HasInputFocus=noop,controls={top_root=W()}}
@@ -97,6 +103,9 @@ assert(eye.hidden)
 assert(board.pssOpen.x==-190 and board.pssOpen.y==178)
 board.pssOpen.click()
 assert(math.abs(current.root.children[1].scale-.94*5/6)<.0001)
+local trim=current.root.children[1]
+assert(trim.top_crown_fg.hidden and trim.top_crown_bg.hidden and trim.bottom_crown:IsVisible())
+assert(current.heading.parent==current.root and current.heading:IsVisible())
 local data={rank=0,can=true,version=1,rules=PSSPolicy.rules,rows={{id="one",available=true}}}
 handlers.panel(data)
 local enabled=false
@@ -240,7 +249,7 @@ assert(sent[2]=="free")
 PSSView.state("@one",true,true)
 find(hud.controls.top_root,"传送至目标").click()
 assert(sent[2]=="jump" and sent[3]=="one")
-find(hud.controls.top_root,"–").click()
+find(hud.controls.top_root,"收起").click()
 find(hud.controls.top_root,"展开观战").click()
 find(hud.controls.top_root,"退出观战").click()
 assert(sent[2]=="exit")
@@ -272,19 +281,14 @@ find(root,"夜视").click()
 assert(night)
 find(root,"关夜视").click()
 assert(not night)
-find(root,"解除").click()
+find(root,"解除跟随").click()
 assert(sent[2]=="creature" and sent[3]=="" and sent[4]=="4:1")
 PSSView.state("")
 print("PASS night vision and release from creature bar")
 
-local selects=0
-PSSNearest=function() selects=selects+1 end
-PSSView.state("@one",true,true,"5:1","","")
-find(root,"附近目标").click()
-assert(selects==1)
 PSSView.state("@one",true,true,"5:2","","boat")
 assert(find(root,"跟随 · 木船") and not find(root,"附近目标"))
-find(root,"解除").click()
+find(root,"解除跟随").click()
 assert(sent[2]=="creature" and sent[3]=="" and sent[4]=="5:2")
 PSSView.state("@one",true,false,"5:3","","")
 assert(not find(root,"附近目标"))
@@ -300,12 +304,12 @@ function PSSCandidates()
 end
 function PSSPick(item) picked=item.d end
 PSSView.state("@one",true,true,"6:1","","")
-assert(scans==0)
-find(root,"选择目标").click()
+assert(scans==0 and not find(root,"附近目标"))
+find(root,"生物与船").click()
 assert(find(root,"兔子 左 3") and not find(root,"兔子 左 4"))
 find(root,"机位").click()
 assert(not find(root,"兔子 左 3"))
-find(root,"选择目标").click()
+find(root,"生物与船").click()
 for _,w in ipairs(root.children) do
     if not w.killed then
         for _,btn in ipairs(w.children) do
@@ -355,7 +359,7 @@ TheInput=nil overlay.inst.refresh()
 assert(overlay:IsVisible())
 find(overlay,"标准界面").click()
 assert(c.inv:IsVisible() and c.status:IsVisible() and not c.craftingmenu:IsVisible() and not sent)
-find(overlay,"–").click()
+find(overlay,"收起").click()
 assert(c.inv:IsVisible() and find(overlay,"展开观战"))
 find(overlay,"电影模式").click()
 assert(not c.inv:IsVisible() and find(overlay,"展开观战"))
@@ -514,7 +518,7 @@ function W:GetScale() return {y=scale} end
 dofile("server/panel.lua")
 PSSView.state("one",true,true)
 local dock=newroot.children[#newroot.children]
-local grip=find(dock,"移")
+local grip=find(dock,"移位")
 sent=nil
 mouse.y=570 down=true grip.down()
 mouse.y=565 down=false dock.inst.refresh()
@@ -523,6 +527,28 @@ mouse.y=570 down=true grip.down()
 mouse.y=100 dock.inst.refresh()
 down=false dock.inst.refresh()
 assert(saved=="bottom" and dock.y==-400 and not sent)
+local edgeY,alpha=150,1
+local line={history_index=1,GetWorldPosition=function() return {y=edgeY} end,GetScale=W.GetScale}
+c.networkchatqueue={widget_rows={line},IsVisible=yes,CalculateChatAlpha=function() return alpha end}
+dock.inst.refresh()
+assert(dock.y==-366 and saved=="bottom")
+edgeY=300 dock.inst.refresh()
+assert(dock.y==-33 and saved=="bottom")
+alpha=0 dock.inst.refresh()
+assert(dock.y==-400)
+alpha=1
+for _,size in ipairs({{1280,720,.925},{1920,1080,1.2},{1024,768,1.1}}) do
+    TheSim.GetScreenSize=function() return size[1],size[2] end
+    scale=size[3] edgeY=size[2]*.20 dock.inst.refresh()
+    assert(size[2]+(dock.y-62)*scale>=edgeY+22*scale-.01)
+end
+TheSim.GetScreenSize=function() return 1000,600 end
+scale=1
+line.GetWorldPosition=function() error("stale chat row") end
+dock.inst.refresh()
+assert(dock.y==-400 and not sent)
+c.networkchatqueue=nil
+print("PASS chat clearance, dense message fallback, fade, scale and replaced chat rows")
 loadDock(true,"top")
 c.epichealthbar=W()
 dock.inst.refresh()
@@ -533,7 +559,7 @@ scale=1 dock.inst.refresh()
 assert(dock.y==-400)
 find(dock,"电影模式").click()
 dock.inst.refresh()
-assert(dock.y==-133 and not find(dock,"移"))
+assert(dock.y==-133 and not find(dock,"移位"))
 find(dock,"标准界面").click()
 dock.inst.refresh()
 assert(dock.y==-400)
@@ -563,13 +589,13 @@ dock.inst.refresh()
 assert(dock.y==-314)
 find(dock,"收起机位").click()
 dock.inst.refresh()
-mouse.y=200 down=true find(dock,"移").down()
+mouse.y=200 down=true find(dock,"移位").down()
 mouse.y=530 dock:OnUpdate()
 assert(dock.y==-70)
 blocked=true dock:OnUpdate()
 assert(dock.y==-400 and saved=="top")
 blocked=false
-mouse.y=200 find(dock,"移").down()
+mouse.y=200 find(dock,"移位").down()
 mouse.y=530 dock:OnUpdate()
 PSSView.state("")
 down=false dock:OnUpdate()
@@ -578,7 +604,7 @@ print("PASS persisted dock, bookmark clearance and drag cancellation on focus lo
 
 PSSView.state("one",true,true)
 dock=newroot.children[#newroot.children]
-grip=find(dock,"移")
+grip=find(dock,"移位")
 grip.click()
 dock.inst.refresh()
 assert(dock.y==-33 and saved=="top")
@@ -587,3 +613,218 @@ dock.inst.refresh()
 assert(dock.y==-400 and saved=="bottom")
 PSSView.state("")
 print("PASS local dock toggle without dragging or a keyboard binding")
+
+-- Personal list preferences must never change the server roster or target by name.
+local prefRead,prefWrite
+TheSim.GetPersistentString=function(_,k,cb)
+    if k=="pure_spectator_favourites_v1" then prefRead=cb end
+end
+TheSim.SetPersistentString=function(_,k,v)
+    assert(k=="pure_spectator_favourites_v1")
+    prefWrite=v
+end
+local aliases={p1="Twin",p2="Twin",p7="兔子[ABC%"}
+TheNet.GetClientTableForUser=function(_,id) return {name=aliases[id] or id} end
+package.loaded["screens/redux/inputdialog"]=function(_,buttons)
+    return {accept=buttons[1].cb,cancel=buttons[2].cb,OverrideText=function(self,s) self.input=s end,GetActualString=function(self) return self.input end}
+end
+dofile("server/panel.lua")
+local function roster(n,can)
+    local rows={}
+    for i=1,n do rows[i]={id="p"..i,available=true} end
+    return {rank=0,can=can~=false,rules=PSSPolicy.rules,version=1,rows=rows}
+end
+local function personal(n)
+    commands.obpanel.localfn()
+    handlers.panel(roster(n))
+    sent=nil
+end
+personal(6)
+assert(not find(current,"搜索"))
+local stale=find(current,"跟随")
+find(current,"收藏").click()
+assert(not sent and not prefWrite)
+prefRead(true,"p6\np6\np8")
+assert(prefWrite=="p1\np6\np8")
+stale.click()
+assert(not sent and current~=hud)
+find(current,"跟随").click()
+assert(sent[3]=="p1")
+PSSView.state("p5",true,true)
+PSSView.state("p4",true,true)
+PSSView.state("@p3",true,true)
+PSSView.state("")
+aliases.p1="Renamed"
+personal(7)
+assert(find(current,"已收藏") and find(current,"搜索"))
+find(current,"已收藏").click()
+assert(prefWrite=="p6\np8" and not sent)
+find(current,"跟随").click()
+assert(sent[3]=="p1")
+personal(7)
+find(current,"跟随").click()
+assert(sent[3]=="p6")
+personal(5)
+find(current,"跟随").click()
+assert(sent[3]=="p4")
+print("PASS local pins, late load, duplicate names, rename, recent confirmed follows and frozen order")
+personal(7)
+find(current,"搜索").click()
+current.input="  兔子[abc% "
+handlers.panel(roster(8))
+current.accept()
+assert(not sent and find(current,"清除搜索") and not find(current,">"))
+local watch=find(current,"跟随")
+handlers.panel(roster(6))
+watch.click()
+assert(not sent and not find(current,"跟随"))
+find(current,"清除搜索").click()
+assert(find(current,"跟随") and not find(current,"搜索"))
+handlers.panel(roster(7))
+find(current,"搜索").click()
+current.cancel()
+find(current,"搜索").click()
+current.input="[abc%"
+current.accept()
+find(current,"跟随").click()
+assert(sent[3]=="p7")
+personal(7)
+watch=find(current,"跟随")
+handlers.panel(roster(7,false))
+watch.click()
+assert(not sent and not find(current,"跟随") and not find(current,"收藏"))
+current:Close()
+print("PASS literal multilingual search across refresh, cancel, disconnect and permission loss")
+local stored=prefWrite
+TheSim.GetPersistentString=function(_,k,cb) cb(true,stored) end
+dofile("server/panel.lua")
+personal(7)
+assert(find(current,"已收藏"))
+find(current,"跟随").click()
+assert(sent[3]=="p6")
+personal(5)
+find(current,"跟随").click()
+assert(sent[3]=="p1")
+print("PASS persisted pins reload without carrying recent follows into the new world")
+
+local function summaryIs(text)
+    for _,child in ipairs(current.body.children) do
+        if child.x==-225 and child.y==207 and child.str==text then return true end
+    end
+end
+personal(8)
+assert(summaryIs("8 人 · 1/2"))
+find(current,">").click()
+assert(summaryIs("8 人 · 2/2") and not find(current,">"))
+handlers.panel(roster(6))
+assert(current.offset==0 and not find(current,"<") and not find(current,">"))
+handlers.panel(roster(7))
+find(current,"搜索").click()
+current.input="Twin"
+current.accept()
+assert(summaryIs("匹配 1 人") and not find(current,"<"))
+handlers.panel(roster(1))
+assert(summaryIs("匹配 0 人") and find(current,"清除搜索"))
+find(current,"清除搜索").click()
+assert(not summaryIs("匹配 0 人") and find(current,"跟随"))
+current:Close()
+print("PASS roster count, final page clamping and empty result recovery after departures")
+do
+    local function checkGrid(n)
+        local portraits,actions={},{}
+        for _,child in ipairs(current.body.children) do
+            if child.scale==.92 then portraits[#portraits+1]=child end
+            if child.text and child.text.str=="跟随" then actions[#actions+1]=child end
+        end
+        assert(#portraits==n and #actions==n)
+        for i,w in ipairs(portraits) do
+            assert(actions[i].x==w.x+84 and actions[i].y==w.y-28)
+            assert(w.y==(n<=3 and -28 or (i<=3 and 28 or -88)))
+            if i%3~=1 then assert(w.x-portraits[i-1].x==268) end
+        end
+        local first=n<=3 and 1 or 4
+        assert(portraits[first].x+portraits[n].x==-180)
+        return actions
+    end
+    for n=1,6 do
+        personal(n)
+        checkGrid(n)
+        assert(not find(current,">"))
+        current:Close()
+    end
+    personal(14)
+    local old=checkGrid(6)[6]
+    find(current,">").click()
+    old.click()
+    assert(not sent and summaryIs("14 人 · 2/3"))
+    checkGrid(6)
+    find(current,">").click()
+    assert(summaryIs("14 人 · 3/3"))
+    checkGrid(2)[2].click()
+    assert(sent[2]=="watch" and sent[3]=="p14")
+end
+print("PASS six-player roster, centred partial rows, stale actions and final-page target")
+
+personal(8)
+assert(not find(current,"我的观战") and not find(current,"观战管理"))
+assert(find(current,"跟随").hitWidth>find(current,"收藏").hitWidth)
+find(current,"搜索").click()
+current.input="兔子[AbC%"
+current.accept()
+local filter=find(current,"搜：兔子[AbC%")
+assert(filter and find(current,"清除搜索"))
+filter.click()
+assert(current.input=="兔子[AbC%")
+current.input="Twin"
+current.cancel()
+assert(find(current,"搜：兔子[AbC%"))
+find(current,"搜：兔子[AbC%").click()
+current.input="Twin"
+current.accept()
+assert(find(current,"搜：Twin") and not sent)
+local staff=roster(8)
+staff.rank=1
+handlers.panel(staff)
+assert(find(current,"我的观战") and find(current,"权限管理") and not find(current,"服务器设置"))
+find(current,"组合键 关").click()
+handlers.panel(roster(8,false))
+find(current,"组合键 开").click()
+assert(not enabled and not find(current,"组合键 关") and not find(current,"跟随"))
+current:Close()
+print("PASS direct ordinary roster, staff tabs and editable search without extra requests")
+
+local function checkActions(w)
+    local exit=find(w,"退出观战")
+    assert(exit and exit.x==330 and exit.y==-42)
+    for i,a in ipairs(w.children) do
+        if a.hitWidth then
+            for j=1,i-1 do
+                local b=w.children[j]
+                if b.hitWidth and a.y==b.y then
+                    assert(math.abs(a.x-b.x)>=(a.hitWidth+b.hitWidth)/2)
+                end
+            end
+        end
+    end
+end
+for _,id in ipairs({"p1","@p1","@"}) do
+    for _,flags in ipairs({{false,false},{true,false},{true,true}}) do
+        PSSView.state(id,flags[1],flags[2],"stamp","111","","full")
+        local w=newroot.children[#newroot.children]
+        checkActions(w)
+        if find(w,"目标状态") then find(w,"目标状态").click() checkActions(w) end
+        if flags[2] then
+            find(w,"生物与船").click()
+            checkActions(w)
+            assert(not find(w,"收起状态") and not find(w,"附近目标"))
+            find(w,"兔子 左 1").click()
+            assert(picked==1)
+            checkActions(w)
+            if id=="p1" then assert(find(w,"收起状态")) end
+        else
+            assert(not find(w,"生物与船"))
+        end
+        PSSView.state("")
+    end
+end
+print("PASS fixed exit, disjoint action hitboxes and nearest choice from a single picker")

@@ -1,5 +1,14 @@
 # Changelog · 更新记录
 
+## 0.8.0-rc1 · Local candidate · 本地候选版
+
+- Show up to six players per page with smaller portraits. 玩家名单改为三列两行，末行居中，生物与船仍在观战浮条中选择。
+- Simplify the roster, allow editing a search and combine creature and boat selection. 普通玩家直达名单，支持修改搜索词，统一生物与船入口，展开时固定退出位置。
+- Show roster page and match counts in the personal panel. 多页名单显示人数与页码，搜索后显示匹配人数。
+- Add local favourites, recent targets and name search for larger rosters. 「我的观战」支持本机收藏、本局最近跟随和多人名单搜索。
+- Keep the bottom toolbar clear of native chat messages. 底部浮条自动避让原生聊天消息，淡出后归位。
+- Rename collapse and dock controls. 「收起」和「移位」替代原符号与单字按钮。
+
 ## 0.8.0-beta.1 · Public beta · 公开测试版
 
 - Use native icons and flag target health at 30% or below. 状态卡使用原生图标，目标生命不高于 30% 时显示静默提醒。

@@ -379,7 +379,6 @@ function PSSPick(item)
     local ok=G.pcall(SendModRPCToServer,GetModRPC(ns,"request"),"creature",item.entity,viewStamp)
     if not ok and G.ChatHistory then G.ChatHistory:OnSystemMessage("[观战] 无法发送跟随目标") end
 end
-function PSSNearest() PSSPick(PSSCandidates()[1]) end
 if G.KEY_F then
     G.TheInput:AddKeyDownHandler(G.KEY_F,function()
         if chord() and selecting() and not G.TheInput:GetHUDEntityUnderMouse() then

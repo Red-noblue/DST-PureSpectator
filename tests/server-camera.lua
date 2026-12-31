@@ -576,23 +576,23 @@ PSSNight.cycle() assert(PSSNight.active())
 PSSNight.cycle() assert(not PSSNight.active())
 entity.prefab="rabbit"
 dist=400.1
-PSSNearest() assert(sends==1)
+PSSPick(PSSCandidates()[1]) assert(sends==1)
 dist=400
 local stale=PSSCandidates()[1]
 rpc("@b","",true,true,"5:2")
 PSSPick(stale) assert(sends==1)
 rpc("@b","",true,true,"5:1")
 PSSShortcuts.toggle() key[13]() assert(sends==1)
-PSSNearest() assert(sends==2)
+PSSPick(PSSCandidates()[1]) assert(sends==2)
 for _,x in ipairs({-1,800,0/0}) do
     screenX=x
-    PSSNearest()
+    PSSPick(PSSCandidates()[1])
     assert(sends==2)
 end
 PSSNight.cycle()
 rpc("","")
 assert(PSSNight.label()=="夜视关")
-PSSNearest() assert(sends==2)
+PSSPick(PSSCandidates()[1]) assert(sends==2)
 print("PASS light hysteresis, manual cycle, nearest creature and exit")
 rpc("@b","",true,true,"5:1")
 light=.01 now=now+1

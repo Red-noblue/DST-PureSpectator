@@ -145,8 +145,14 @@ local Panel=G.Class(Screen,function(self)
     self.root=self:AddChild(T.ScreenRoot())
     -- NineSlice:SetScale only resizes the trim. Resize the center separately.
     local scale=5/6
-    local window=add(self.root,T.CurlyWindow(940*scale,510*scale,"观战面板"),0,-14*scale)
+    local window=add(self.root,T.CurlyWindow(940*scale,510*scale),0,-14*scale)
     window:SetScale(.94*scale)
+    -- The native title is parented to the upper ornament. Keep it independent
+    -- so the scaled crown cannot leave a strip above the heading.
+    if window.top_crown_fg then window.top_crown_fg:Hide() end
+    if window.top_crown_bg then window.top_crown_bg:Hide() end
+    self.heading=add(self.root,Text(G.HEADERFONT or G.UIFONT,32,"观战面板"),0,218)
+    self.heading:SetColour(1,.96,.85,1)
     self.body=add(self.root,Widget("PSSBody"),0,0)
     self.page,self.offset,self.refresh=1,0,2
     self.closeButton=button(self.root,"×",395,200,48,function() self:Close() end)
@@ -223,13 +229,109 @@ function Panel:Pages(list,size)
     end
     return self.offset+1,G.math.min(n,self.offset+size)
 end
+-- Client-only preferences. Keep IDs, never names or a copy of the roster.
+local favourites,recent={},{}
+local prefKey="pure_spectator_favourites_v1"
+local prefLoaded,prefPending=false,{}
+local function indexOf(ids,id)
+    for i,v in G.ipairs(ids) do if v==id then return i end end
+end
+local function remember(ids,id,limit)
+    local i=indexOf(ids,id)
+    if i then G.table.remove(ids,i) end
+    G.table.insert(ids,1,id)
+    if #ids>limit then G.table.remove(ids) end
+end
+local function setFavourite(id,enabled)
+    local i=indexOf(favourites,id)
+    if enabled then remember(favourites,id,32)
+    elseif i then G.table.remove(favourites,i) end
+end
+local function saveFavourites()
+    if G.TheSim and G.TheSim.SetPersistentString then
+        G.pcall(G.TheSim.SetPersistentString,G.TheSim,prefKey,G.table.concat(favourites,"\n"),false)
+    end
+end
+local function loadFavourites()
+    if prefLoaded then return end
+    prefLoaded=true
+    local function finish(ok,value)
+        if not prefPending then return end
+        favourites={}
+        if ok and G.type(value)=="string" and #value<=4096 then
+            for id in G.string.gmatch(value,"[^\r\n]+") do
+                if #favourites>=32 then break end
+                if #id<=96 and not indexOf(favourites,id) then favourites[#favourites+1]=id end
+            end
+        end
+        local dirty=#prefPending>0
+        for _,change in G.ipairs(prefPending) do setFavourite(change.id,change.enabled) end
+        prefPending=nil
+        if dirty then saveFavourites() end
+        if panel and panel.data and panel.page==1 then panel:Draw() end
+    end
+    if not (G.TheSim and G.TheSim.GetPersistentString and
+        G.pcall(G.TheSim.GetPersistentString,G.TheSim,prefKey,finish)) then finish(false) end
+end
+
+function Panel:Search()
+    local dialog
+    local function close() G.TheFrontEnd:PopScreen(dialog) end
+    dialog=G.require("screens/redux/inputdialog")("按玩家名称搜索",{
+        {text="搜索",cb=function()
+            local query=G.string.match(dialog:GetActualString(),"^%s*(.-)%s*$")
+            close()
+            if panel==self then
+                self.query,self.offset=query~="" and query or nil,0
+                self:Draw()
+            end
+        end},
+        {text="取消",cb=close},
+    },true,true)
+    if self.query then dialog:OverrideText(self.query) end
+    G.TheFrontEnd:PushScreen(dialog)
+end
+
+local rosterColumns=3
+local rosterPageSize=rosterColumns*2
 function Panel:Personal()
     local b,d=self.body,self.data
-    local list={}
+    -- Freeze existing ranks until the panel closes. Append newcomers.
+    local byId,list,count={},{},0
     for _,r in G.ipairs(d.rows) do
-        if r.available then list[#list+1]=r end
+        if r.available then byId[r.id]=r count=count+1 end
     end
-    local status=not d.can and "尚无观战权限" or not d.active and "未观战"
+    local order={}
+    local query=self.query and G.string.lower(self.query)
+    local function append(id)
+        local row=byId[id]
+        if not row then return end
+        byId[id]=nil
+        order[#order+1]=id
+        if not query or G.string.find(G.string.lower(name(id)),query,1,true) then
+            list[#list+1]=row
+        end
+    end
+    if self.order then
+        for _,id in G.ipairs(self.order) do append(id) end
+    else
+        for _,id in G.ipairs(favourites) do append(id) end
+        for _,id in G.ipairs(recent) do append(id) end
+    end
+    for _,r in G.ipairs(d.rows) do append(r.id) end
+    self.order=order
+    if self.query then
+        local edit=button(b,"",178,207,152,function() self:Search() end,34)
+        edit.text:SetTruncatedString("搜："..self.query,124,nil,true)
+        edit:SetHoverText("点击修改搜索词")
+        button(b,"清除搜索",310,207,106,function()
+            self.query,self.offset=nil,0
+            self:Draw()
+        end,34)
+    elseif count>rosterPageSize then
+        button(b,"搜索",274,207,112,function() self:Search() end,34)
+    end
+    local status=not d.can and "尚无观战权限" or not d.active and (#list>0 and "选择玩家开始跟随" or "未观战")
         or mode=="free" and "自由移动" or "跟随中 · "..name(target)
     label(b,status,-72,105,26,bottom and 278 or 470,gold)
     if bottom then
@@ -239,21 +341,50 @@ function Panel:Personal()
             self:Draw()
         end,36):SetHoverText("恢复观战操作栏的默认位置")
     end
-    if PSSShortcuts then
+    if PSSShortcuts and (d.can or PSSShortcuts.enabled()) then
         button(b,PSSShortcuts.enabled() and "组合键 开" or "组合键 关",285,105,150,function()
             PSSShortcuts.toggle()
             self:Draw()
-        end,36):SetHoverText("仅本次世界。Shift + ↑ 开关，← → 切人，空格恢复，F 选目标。可能与其他模组冲突。")
+        end,32):SetHoverText("仅本次世界。Shift + ↑ 开关，← → 切人，空格恢复，F 选目标。可能与其他模组冲突。")
     end
-    local first,last=self:Pages(list,3)
-    if #list==0 then label(b,"本分片暂无可跟随的玩家",0,5,25) end
+    local drawId=self.drawId
+    local first,last=self:Pages(list,rosterPageSize)
+    if #list>rosterPageSize or self.query then
+        local pages=G.math.max(1,G.math.ceil(#list/rosterPageSize))
+        local page=G.math.floor(self.offset/rosterPageSize)+1
+        local summary=self.query and ("匹配 "..#list.." 人") or (#list.." 人")
+        if pages>1 then summary=summary.." · "..page.."/"..pages end
+        label(b,summary,-225,207,20,136,gold)
+    end
+    if #list==0 then label(b,self.query and "没有匹配的玩家" or "本分片暂无可跟随的玩家",0,5,25) end
     for i=first,last do
         local id=list[i].id
-        local x=(i-(first+last)/2)*258
-        badge(b,id,x,16,1.85)
-        label(b,name(id),x,-58,26,218)
+        -- Centre each row independently, including a short final page.
+        local col=(i-first)%rosterColumns
+        local rowSize=G.math.min(rosterColumns,last-i+col+1)
+        local x=(col-(rowSize-1)/2)*268
+        local y=last-first<rosterColumns and -36 or (i-first<rosterColumns and 20 or -96)
+        badge(b,id,x-90,y+8,.92)
+        label(b,name(id),x+34,d.can and y+22 or y+8,24,166)
         if d.can then
-            button(b,"跟随",x,-106,168,function() self:Act("watch",id) end)
+            local pinned=indexOf(favourites,id)
+            local function valid()
+                return panel==self and self.page==1 and self.data.can and self.drawId==drawId
+            end
+            button(b,"跟随",x-6,y-20,92,function()
+                if valid() then self:Act("watch",id) end
+            end,42)
+            button(b,pinned and "已收藏" or "收藏",x+82,y-20,74,function()
+                if not valid() or #id>96 or G.string.find(id,"[\r\n]") then return end
+                setFavourite(id,not pinned)
+                if prefPending then
+                    prefPending[#prefPending+1]={id=id,enabled=not pinned}
+                else
+                    saveFavourites()
+                end
+                self:Draw()
+            end,36):SetHoverText(pinned and "取消本机收藏" or "下次打开时置顶，最多收藏 32 人")
+            if indexOf(recent,id) then label(b,"最近",x-90,y-35,18,54,gold) end
         end
     end
     local restore=d.active and active and layout~="standard"
@@ -380,10 +511,12 @@ function Panel:Settings()
 end
 local pages={Panel.Personal,Panel.Sessions,Panel.Permissions,Panel.Settings}
 function Panel:Draw()
+    self.drawId={}
     local d,b=self.data,self.body
     b:KillAllChildren()
     self.clocks={}
-    local n=d.rank==2 and 4 or d.rank==1 and 3 or 1
+    -- A single destination needs no tab.
+    local n=d.rank==2 and 4 or d.rank==1 and 3 or 0
     for i=1,n do
         local btn=button(b,tabs[i],(i-(n+1)/2)*192,164,178,function()
             self.page,self.offset,self.selected=i,0,nil
@@ -396,6 +529,7 @@ function Panel:Draw()
 end
 open=function()
     if not panel and G.ThePlayer and G.ThePlayer.HUD and G.TheFrontEnd:GetActiveScreen()==G.ThePlayer.HUD then
+        loadFavourites()
         panel=Panel()
         G.TheFrontEnd:PushScreen(panel)
         send("panel","read")
@@ -508,6 +642,17 @@ local function showCinemaBar()
     return peek
 end
 
+-- Read rendered lines, including wrapped text, without changing chat or its timer.
+local function chatEdge(queue)
+    if not queue.widget_rows or not queue.CalculateChatAlpha or not queue:IsVisible() then return end
+    for i=#queue.widget_rows,1,-1 do
+        local row=queue.widget_rows[i]
+        if row.history_index and queue:CalculateChatAlpha(row.history_index)>0 then
+            return row:GetWorldPosition().y+22*row:GetScale().y
+        end
+    end
+end
+
 local function dockPosition(widget,top,ready)
     if layout=="cinema" or not (bottom or drag) then return top end
     local sim=G.TheSim
@@ -533,7 +678,22 @@ local function dockPosition(widget,top,ready)
             elseif drag.moved then return y end
         end
     end
-    return bottom and low or top
+    if not bottom then return top end
+    local controls=active and active.HUD and active.HUD.controls
+    local queue=controls and controls.networkchatqueue
+    if queue then
+        local ok,edge=G.pcall(chatEdge,queue)
+        if ok and edge then
+            local clearance=(showMarks and 146 or choices and 104 or 62)
+            local raised=(edge-height)/scale+clearance
+            if raised>low then
+                -- Keep the viewed character unobstructed during bursts of chat.
+                if raised>-.58*height/scale then return top end
+                return raised
+            end
+        end
+    end
+    return low
 end
 
 local function drawBar()
@@ -553,7 +713,7 @@ local function drawBar()
     end,38)
     switch:SetHoverText(layout=="standard" and cinemaTip or "恢复标准界面，继续观战")
     if layout=="standard" then
-        local grip=button(bar,"移",collapsed and 210 or 379,0,44,function()
+        local grip=button(bar,"移位",collapsed and 228 or 336,0,82,function()
             if widget~=bar or not PSSInputReady() then return end
             local moved=drag and drag.moved
             if drag then
@@ -582,19 +742,18 @@ local function drawBar()
         return
     end
     local title=mode=="free" and (target=="" and "自由观战" or "自由 · "..name(target)) or "跟随 · "..name(target)
-    if not creature and allowRoam and allowJump and PSSNearest then
-        button(bar,"附近目标",301,0,104,PSSNearest,38)
-    end
     if creature then
         title="跟随 · "..(names[creature] or "生物")
-        button(bar,"解除",301,0,104,function() send("request","creature","",viewStamp) end,38)
     end
-    button(bar,"<",-172,0,43,function() act(-1) end,39)
+    button(bar,"<",-172,0,43,function() act(-1) end,39):SetHoverText("上一位玩家")
     local center=button(bar,"",0,0,286,open,40)
     center.text:SetTruncatedString(title,253,22,true)
     center:SetHoverText("打开观战面板")
-    button(bar,">",172,0,43,function() act(1) end,39)
-    button(bar,"–",220,0,40,function() choices=nil collapsed=true drawBar() end,36)
+    button(bar,">",172,0,43,function() act(1) end,39):SetHoverText("下一位玩家")
+    button(bar,"收起",244,0,82,function()
+        choices,showMarks,collapsed=nil,false,true
+        drawBar()
+    end,36)
     if PSSNight then
         button(bar,PSSNight.label(),-253,0,104,function()
             PSSNight.cycle()
@@ -634,14 +793,16 @@ local function drawBar()
             end
         end
     end
-    if not creature and allowRoam and allowJump and PSSCandidates then
-        actions[#actions+1]={choices and "收起目标" or "选择目标",function()
+    if creature then
+        actions[#actions+1]={"解除跟随",function() send("request","creature","",viewStamp) end}
+    elseif allowRoam and allowJump and PSSCandidates then
+        actions[#actions+1]={choices and "收起列表" or "生物与船",function()
             showMarks=false
             if choices then choices=nil else choices,page=PSSCandidates(),1 end
             drawBar()
         end}
         if choices then
-            if #choices==0 then label(bar,"暂无附近目标，收起后可重新查找",0,-84,22,450,gold) end
+            if #choices==0 then label(bar,"附近没有可跟随的生物或船，收起后可重新查找",0,-84,22,450,gold) end
             local first=(page-1)*3+1
             for i=first,G.math.min(first+2,#choices) do
                 local item=choices[i]
@@ -656,14 +817,14 @@ local function drawBar()
             if first+2<#choices then button(bar,">",260,-84,44,function() page=page+1 drawBar() end,38) end
         end
     end
-    if mode=="follow" and not creature and layout=="standard" and viewStamp and viewStamp~=""
+    if mode=="follow" and not creature and not choices and layout=="standard" and viewStamp and viewStamp~=""
         and (scope=="health" or scope=="full") then
         actions[#actions+1]={expanded and "收起状态" or "目标状态",function()
             choices=nil
             expanded=not expanded
             drawBar()
         end}
-        if expanded and not choices then
+        if expanded then
             -- Keep the target readout under the name, between the actions.
             local shade=add(bar,Image("images/global.xml","square.tex"),0,-42)
             local full=scope=="full"
@@ -689,13 +850,14 @@ local function drawBar()
             refreshCard()
         end
     end
-    actions[#actions+1]={"退出观战",function() act("exit") end}
+    -- Keep exit in one place while permissions, targets and card width change.
+    button(bar,"退出观战",330,-42,104,function() act("exit") end,38)
     for i,a in G.ipairs(actions) do
-        local x,width=(i-(#actions+1)/2)*143,138
+        local x,width=(i-(#actions+1)/2)*140-70,130
         if card then
             -- Keep collapse and exit together even if roam or picking is off.
-            local left=#actions-2
-            x=i<=left and -222-(left-i)*108 or 222+(i-left-1)*108
+            local left=#actions-1
+            x=i<=left and -222-(left-i)*108 or 222
             width=104
         end
         button(bar,a[1],x,-42,width,a[2],38)
@@ -777,6 +939,7 @@ PSSView={state=function(id,roam,jump,stamp,marks,kind,vitals)
     active=id~="" and G.ThePlayer or nil
     mode=G.string.sub(id,1,1)=="@" and "free" or "follow"
     target=mode=="free" and G.string.sub(id,2) or id
+    if active and mode=="follow" then remember(recent,target,3) end
     allowRoam,allowJump=roam,jump
     if not active then
         cancelDrag()
@@ -788,6 +951,7 @@ PSSView={state=function(id,roam,jump,stamp,marks,kind,vitals)
 end}
 AddClassPostConstruct("screens/playerhud",function(hud)
     hud.inst:DoTaskInTime(0,function()
+        loadFavourites()
         if active and active~=G.ThePlayer then PSSView.state("") else attach() end
     end)
 end)
