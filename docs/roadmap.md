@@ -7,8 +7,11 @@
 | 0.8.1 | 正常操作与观战互不干扰 | [输入隔离与自动化兼容 #14](https://github.com/Red-noblue/DST-PureSpectator/issues/14)、双客户端界面复核、[性能测量 #7](https://github.com/Red-noblue/DST-PureSpectator/issues/7) |
 | 0.8.2 | 跟拍更多生物和 Boss | 沿用观战浮条的「生物与船」，逐类验证目标选择、失效回退与战场限制 |
 | 0.9.0 | 录制更连贯的观战画面 | 探索高级镜头与导演模式，保留原生操作习惯 |
-| 0.9.5 | 镜头离开时本体留在原处 | [独立场景同步研究 #10](https://github.com/Red-noblue/DST-PureSpectator/issues/10)，先验证可行性 |
 | 1.0.0 | 长期稳定使用 | 汇总兼容性、长时间运行、异常恢复与升级回退结果，再决定正式发布 |
+
+## 开放讨论（未排期）
+
+[观战时，你希望自己的角色留在原地吗？ #10](https://github.com/Red-noblue/DST-PureSpectator/issues/10) 欢迎分享游戏场景与期望。「灵魂出窍」尚未决定是否开发，也未指定技术方案或目标版本。
 
 ## 输入设计约定
 
