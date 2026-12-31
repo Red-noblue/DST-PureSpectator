@@ -81,6 +81,16 @@ end
 local function button(root,str,x,y,width,fn,height,icon)
     return add(root,T.StandardButton(fn,str,{width,height or 48},icon),x,y)
 end
+-- Secondary controls use the native focus handling and hit areas.
+local function secondary(...)
+    local b=button(...)
+    b:SetImageNormalColour(.19,.20,.21,.94)
+    b:SetTextColour(1,.95,.81,1)
+    b:SetImageFocusColour(1,1,1,1)
+    b:SetTextFocusColour(.10,.07,.03,1)
+    return b
+end
+
 local layout,peek,setLayout="standard",false,nil
 -- Store a dock, never screen pixels. Only the local client reads this key.
 local dockKey="pure_spectator_dock_v1"
@@ -151,7 +161,7 @@ local Panel=G.Class(Screen,function(self)
     self.page,self.offset,self.refresh=1,0,2
     self.closeButton=button(self.root,"×",395,200,48,function() self:Close() end)
     self.default_focus=self.closeButton
-    label(self.body,"正在获取当前分片的名单…",0,0,26)
+    label(self.body,"正在查找队友…",0,0,26)
 end)
 function Panel:Close()
     if G.TheFrontEnd:GetActiveScreen()==self then G.TheFrontEnd:PopScreen(self) end
@@ -232,34 +242,52 @@ local function viewTitle()
 end
 function Panel:Personal()
     local b,d=self.body,self.data
+    if not d.can then
+        label(b,d.rules.access=="admin" and "本房间仅管理员可观战" or "请联系管理员开通观战权限",0,14,28,660,gold)
+        if d.active then
+            button(b,"退出观战",0,-188,210,function() self:Act("exit") end)
+        end
+        return
+    end
     local list={}
     for _,r in G.ipairs(d.rows) do
         if r.available then list[#list+1]=r end
     end
-    local status=not d.can and "请联系管理员授权" or not d.active and "未观战" or viewTitle()
-    label(b,status,-72,105,26,bottom and 278 or 470,gold)
-    if bottom then
-        button(b,"恢复顶部",-310,105,144,function()
+    local status=d.active and viewTitle() or #list>0 and "选择一位队友开始观战" or "我的观战"
+    label(b,status,0,105,26,390,gold)
+    if bottom and d.active then
+        secondary(b,"恢复顶部",-310,105,144,function()
             cancelDrag()
             chooseDock(false)
             self:Draw()
         end,36):SetHoverText("恢复观战操作栏的默认位置")
     end
     if PSSShortcuts then
-        button(b,PSSShortcuts.enabled() and "组合键 开" or "组合键 关",285,105,150,function()
+        secondary(b,PSSShortcuts.enabled() and "组合键 开" or "组合键 关",285,105,150,function()
             PSSShortcuts.toggle()
             self:Draw()
         end,36):SetHoverText("仅本次世界。Shift + ↑ 开关，← → 切人，空格恢复，F 选目标。可能与其他模组冲突。")
     end
     local first,last=self:Pages(list,3)
-    if #list==0 then label(b,"当前世界暂无可跟随的玩家",0,5,25) end
+    if #list==0 then
+        label(b,d.cave and "洞穴里暂时没有可跟随的队友" or "地表暂时没有可跟随的队友",0,12,25,630)
+        if not d.active then
+            label(b,d.rules.roam and "也可以点下方的「自由观战」，自己移动镜头"
+                or "队友需要和你同在地表或同在洞穴",0,-34,22,650,gold)
+        end
+    elseif #list>3 then
+        label(b,(G.math.floor(self.offset/3)+1).." / "..G.math.ceil(#list/3),355,207,20,116,gold)
+    end
     for i=first,last do
         local id=list[i].id
         local x=(i-(first+last)/2)*258
         badge(b,id,x,16,1.85)
         label(b,name(id),x,-58,26,218)
-        if d.can then
+        if d.active and mode=="follow" and target==id then
+            label(b,"正在跟随",x,-106,24,168,gold)
+        else
             button(b,"跟随",x,-106,168,function() self:Act("watch",id) end)
+                :SetHoverText("跟随 "..name(id).."，退出观战后返回原位")
         end
     end
     local restore=d.active and active and layout~="standard"
@@ -269,8 +297,8 @@ function Panel:Personal()
             self:Draw()
         end)
     end
-    if d.can and d.rules.roam and not (d.active and mode=="free") then
-        button(b,"自由观战",restore and -230 or d.active and -125 or 0,-188,210,function() self:Act("free") end)
+    if d.rules.roam and not (d.active and mode=="free") then
+        button(b,"自由观战",restore and -230 or d.active and -125 or 0,-188,210,function() self:Act("free") end):SetHoverText("用移动键控制镜头，不跟随队友")
     end
     if d.active then button(b,"退出观战",restore and 230 or 125,-188,210,function() self:Act("exit") end) end
 end
@@ -389,7 +417,7 @@ function Panel:Draw()
     local d,b=self.data,self.body
     b:KillAllChildren()
     self.clocks={}
-    local n=d.rank==2 and 4 or d.rank==1 and 3 or 1
+    local n=d.rank==2 and 4 or d.rank==1 and 3 or 0
     for i=1,n do
         local btn=button(b,tabs[i],(i-(n+1)/2)*192,164,178,function()
             self.page,self.offset,self.selected=i,0,nil
@@ -397,7 +425,7 @@ function Panel:Draw()
         end)
         if self.page==i then btn:Select() end
     end
-    label(b,d.cave and "洞穴分片" or "地表分片",-355,207,20,116,gold)
+    label(b,d.cave and "洞穴" or "地表",-355,207,20,116,gold)
     pages[self.page](self)
 end
 open=function()
@@ -543,17 +571,6 @@ local function dockPosition(widget,top,ready)
         end
     end
     return bottom and low or top
-end
-
--- Keep native textures, focus handling and hit areas. Only the spectator bar
--- uses this palette. The player list and admin dialogs retain the game theme.
-local function secondary(...)
-    local b=button(...)
-    b:SetImageNormalColour(.19,.20,.21,.94)
-    b:SetTextColour(1,.95,.81,1)
-    b:SetImageFocusColour(1,1,1,1)
-    b:SetTextFocusColour(.10,.07,.03,1)
-    return b
 end
 
 local function settingStrip(widget,y)
@@ -849,6 +866,7 @@ local function attach()
     drawBar()
 end
 PSSView={state=function(id,roam,jump,stamp,marks,kind,vitals)
+    local previousTarget,previousCreature,previousMode=target,creature,mode
     settings=false
     scope=vitals
     if id=="" or active~=G.ThePlayer or scope=="off" then expanded=false end
@@ -866,6 +884,10 @@ PSSView={state=function(id,roam,jump,stamp,marks,kind,vitals)
     mode=G.string.sub(id,1,1)=="@" and "free" or "follow"
     target=mode=="free" and G.string.sub(id,2) or id
     allowRoam,allowJump=roam,jump
+    if active and panel and panel.page==1 and panel.data and panel.data.active
+        and (previousTarget~=target or previousCreature~=creature or previousMode~=mode) then
+        panel:Draw()
+    end
     if not active then
         cancelDrag()
         if bar and bar.inst:IsValid() then bar:Kill() end

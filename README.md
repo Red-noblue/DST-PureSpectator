@@ -13,8 +13,8 @@ Watch your friends fight Dragonfly or sail out to sea in **Don’t Starve Togeth
 The in-game panel uses Chinese labels. Here’s what to click.
 
 1. Stand on safe ground, out of combat. Put away your light and clear your cursor.
-2. Press **Tab → 观战面板** or type `/obpanel` in chat. Open **我的观战** and click **跟随** under a friend’s name.
-3. Choose **退出观战** on the toolbar to return. The same button is available in **我的观战** if the toolbar is hidden.
+2. Press **Tab → 观战面板** or type `/obpanel` in chat. In the development build, click **跟随** under a friend’s name. If there are several tabs, choose **我的观战**.
+3. Choose **退出观战** on the toolbar to return. The same button is available in the spectator panel if the toolbar is hidden.
 
 ## Find your angle
 
@@ -45,7 +45,7 @@ Switching between camp and the docks? With roaming and teleport enabled, select 
 <details>
 <summary>Optional shortcuts and mod conflicts</summary>
 
-Movement, rotation and zoom use your game settings. The shortcuts below start off. Enable them in **我的观战** for this session. Stick with the buttons if you already use Shift for queued actions or the arrow keys with Aerial View.
+Movement, rotation and zoom use your game settings. The shortcuts below start off. With spectator access, enable them in the spectator panel for this session. Stick with the buttons if you already use Shift for queued actions or the arrow keys with Aerial View.
 
 | Shortcut | Action |
 | --- | --- |
