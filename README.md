@@ -4,7 +4,9 @@
 
 **[Subscribe on Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3864144182)** · [简体中文](README.zh-CN.md) · [Report a bug or request a feature](https://github.com/Red-noblue/DST-PureSpectator/issues/new/choose) · [Contribute](CONTRIBUTING.md)
 
-**0.8.0 candidate** · Workshop Beta 1 still uses the older controls. The roster fits six players per page in two rows. Favourites appear first when you reopen the roster. Search appears above six eligible players.
+**0.8.0 RC1 · Beta** · [Roadmap and input design (Chinese)](docs/roadmap.md)
+
+The roster fits six players per page in two rows. Favourites appear first when you reopen the roster. Search appears above six eligible players.
 
 Watch your friends fight Dragonfly or sail out to sea in **Don’t Starve Together** without dying first. Follow a teammate, find your own camera angle, or stay on shore and watch the boat come in. When you exit, you return to your starting point. If it’s no longer safe, the server looks for land nearby.
 
@@ -46,6 +48,8 @@ Switching between camp and the docks? With roaming and teleport enabled, select 
 <summary>Optional shortcuts and mod conflicts</summary>
 
 Movement, rotation and zoom use your game settings. The shortcuts below start off. Enable them in **观战面板** for this session. Stick with the buttons if you already use Shift for queued actions or the arrow keys with Aerial View.
+
+When enabled, **Shift + ↑** is the only spectator shortcut active both in normal play and while spectating. Entering spectator mode may stop queued actions and automatic walking. Start those tasks again manually after exiting.
 
 | Shortcut | Action |
 | --- | --- |
