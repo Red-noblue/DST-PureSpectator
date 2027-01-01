@@ -253,21 +253,29 @@ local function risk(p,entering)
     end
 end
 
+-- Component setters may synchronously end the session before or after
+-- assigning the method. The rollback must be registered first and idempotent.
+local function install(s,stack,obj,key,method,undo)
+    if s.closed then return end
+    stack[#stack+1]=undo
+    obj[key]=method
+    if s.closed then undo() return end
+    return method
+end
+
 -- Scope changes to this observer's component instances. Preserve later overrides.
 local function mute(s,obj,key,value)
-    if obj and G.type(obj[key])=="function" then
+    if not s.closed and obj and G.type(obj[key])=="function" then
         local old = G.rawget(obj,key)
         local original,muted=obj[key],true
         local function replacement(...)
             if muted then return value end
             return original(...)
         end
-        obj[key] = replacement
-        s.undo[#s.undo+1] = function()
+        return install(s,s.undo,obj,key,replacement,function()
             muted=false
             if obj[key]==replacement then obj[key]=old end
-        end
-        return replacement
+        end)
     end
 end
 
@@ -280,20 +288,21 @@ end
 
 -- Only suspend attached effect lifetimes. Character cooldowns and world
 -- timers may use the same component, so never pause a player's whole timer.
-local function holdEffect(s,obj,save,finish)
+local function holdEffect(s,obj,owned,save,finish)
     local previous,raw=obj.OnSave,G.rawget(obj,"OnSave")
     local held=true
     local function snapshot(self,...)
+        -- The original serializer may trigger exit after copying the state.
+        local patch=held and owned()
         local data,refs=previous(self,...)
-        if held then save(self,data,...) end
+        if patch then save(self,data,...) end
         return data,refs
     end
-    s.effectUndo[#s.effectUndo+1]=function()
+    return install(s,s.effectUndo,obj,"OnSave",snapshot,function()
         held=false
         if obj.OnSave==snapshot then obj.OnSave=raw end
-        finish()
-    end
-    obj.OnSave=snapshot
+        if owned() then finish() end
+    end)
 end
 
 local function freezeEffects(p,s)
@@ -312,28 +321,33 @@ local function freezeEffects(p,s)
                 local function owned()
                     return buff:IsValid() and not buff.task and debuffs:GetDebuff(name)==buff
                 end
-                holdEffect(s,buff,function(_,_,record)
-                    if record and owned() then record.remaining=left end
+                local task=buff.task
+                if holdEffect(s,buff,owned,function(_,_,record)
+                    if record and record.remaining==nil then record.remaining=left end
                 end,function()
-                    if owned() then buff:OnLoad({remaining=left}) end
-                end)
-                buff.task:Cancel()
-                buff.task=nil
+                    buff:OnLoad({remaining=left})
+                end) and buff.task==task then
+                    buff.task=nil
+                    task:Cancel()
+                end
             end
         elseif timer and timer.timers and timer.OnSave and timer.PauseTimer and timer.ResumeTimer then
             for _,key in G.ipairs({"buffover","regenover"}) do
+                if s.closed then return end
                 local slot=timer.timers[key]
                 if slot and not slot.paused then
                     local function held()
                         return buff:IsValid() and buff.components.timer==timer and timer.timers[key]==slot and slot.paused
                     end
-                    holdEffect(s,timer,function(_,data)
+                    if holdEffect(s,timer,held,function(_,data)
                         local saved=data and data.timers and data.timers[key]
-                        if saved and held() then saved.paused=false end
+                        if saved then saved.paused=false end
                     end,function()
-                        if held() then timer:ResumeTimer(key) end
-                    end)
-                    timer:PauseTimer(key)
+                        timer:ResumeTimer(key)
+                    end) and timer.timers[key]==slot and not slot.paused then
+                        timer:PauseTimer(key)
+                        if s.closed and held() then timer:ResumeTimer(key) end
+                    end
                 end
             end
         end
@@ -363,24 +377,28 @@ local function freezeItems(p,s,container,seen)
             if sessions[p]~=s or not component or G.type(component[key])~="function" then return end
             local wrapper=component[key]
             local guardState=itemOwners[wrapper]
-            if not guardState then
+            local shared=guardState~=nil
+            if not shared then
                 local old=wrapper
                 guardState={raw=G.rawget(component,key),owners={}}
                 wrapper=function(self,...)
+                    if G.next(guardState.owners)==nil then return old(self,...) end
                     local inv=c.inventoryitem
                     if inv and inv.GetGrandOwner and guardState.owners[inv:GetGrandOwner()] then return 0 end
                     return old(self,...)
                 end
                 itemOwners[wrapper]=guardState
-                component[key]=wrapper
             end
-            guardState.owners[p]=true
-            s.itemUndo[#s.itemUndo+1]=function()
-                guardState.owners[p]=nil
+            if s.closed then return end
+            guardState.owners[p]=s.serial
+            local function release()
+                if guardState.owners[p]==s.serial then guardState.owners[p]=nil end
                 if G.next(guardState.owners)==nil and component[key]==wrapper then
                     component[key]=guardState.raw
                 end
             end
+            if shared then s.itemUndo[#s.itemUndo+1]=release
+            else install(s,s.itemUndo,component,key,wrapper,release) end
         end
         guard(c.perishable,"CalcModifier_Internal")
         guard(c.fueled,"DoDelta")
@@ -407,10 +425,9 @@ local function isolate(p,s)
             if tag=="nohasslers" and sessions[p]==s then return true end
             return old(self,tag,...)
         end
-        area.CurrentlyInTag=check
-        s.undo[#s.undo+1]=function()
+        install(s,s.undo,area,"CurrentlyInTag",check,function()
             if area.CurrentlyInTag==check then area.CurrentlyInTag=raw end
-        end
+        end)
     end
     mute(s,c.sanityaura,"GetAura",0)
     mute(s,c.sanityaura,"GetBaseAura",0)
@@ -418,6 +435,7 @@ local function isolate(p,s)
     s.gpsUpdate=mute(s,s.gps,"OnUpdate")
     s.reveal=mute(s,s.revealer,"RevealMapToPlayer")
     local map = p.player_classified and p.player_classified.MapExplorer
+    if s.closed then return end
     s.map=map
     if map then
         s.undo[#s.undo+1] = function()
@@ -487,6 +505,7 @@ local function stop(p, msg)
     local s = sessions[p]
     if not s then return end
     sessions[p] = nil
+    s.closed=true
     releaseItems(s)
     releaseEffects(s)
     -- Each restoration is independent. A broken component must not leave
@@ -1017,7 +1036,7 @@ AddPlayerPostInit(function(p)
         inst._pss_departed=true
         local s=sessions[inst]
         sessions[inst]=nil
-        if s then releaseItems(s) releaseEffects(s) end
+        if s then s.closed=true releaseItems(s) releaseEffects(s) end
         policy.forget(inst)
         if s and s.task then G.pcall(s.task.Cancel,s.task) end
     end)

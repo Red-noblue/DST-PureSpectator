@@ -68,3 +68,60 @@ do
     assert(b.task.left==90 and b.OnSave==other)
     print("PASS refreshed night vision and later save hook survive exit")
 end
+
+-- A different save hook can end observation after taking its copy but
+-- before returning that copy to the game.
+for _,kind in ipairs({"timer","night"}) do
+    local p,b,t=fixture()
+    local obj=kind=="timer" and t or b
+    local original=obj.OnSave
+    function obj:OnSave(...)
+        local data,refs=original(self,...)
+        p.events.houndwarning(p)
+        return data,refs
+    end
+    request(p,"free")
+    assert(p.update)
+    if kind=="timer" then
+        local data,refs=t:OnSave()
+        assert(not data.timers.buffover.paused and data.timers.regenover.paused and refs=="refs",
+            "temporary pause escaped into the record")
+    else
+        local record={}
+        b:OnSave(record)
+        assert(record.remaining==30,"night vision lost its saved duration")
+    end
+    assert(not p.update and not t.timers.buffover.paused and b.task.left==30)
+end
+print("PASS a warning inside the save hook preserves both saved and live durations")
+
+for _,early in ipairs({true,false}) do
+    local p,b,t=fixture()
+    t.timers.regenover.paused=false
+    local save,pause=t.OnSave,t.PauseTimer
+    local count=0
+    function t:PauseTimer(key)
+        count=count+1
+        if early then p.events.death(p) end
+        pause(self,key)
+        if not early then p.events.death(p) end
+    end
+    request(p,"free")
+    assert(not p.update and not p.pss_watching)
+    assert(count==1 and t.OnSave==save and not t.timers.buffover.paused and not t.timers.regenover.paused,
+        "timer still paused after interrupted entry")
+    assert(b.task and b.task.left==30)
+end
+print("PASS exit during a pause releases the active timer and skips the next one")
+
+do
+    local p,b=fixture()
+    local cancel=b.task.Cancel
+    function b.task:Cancel()
+        cancel(self)
+        p.events.houndwarning(p)
+    end
+    request(p,"free")
+    assert(not p.update and b.task and not b.task.cancelled and b.task.left==30)
+    print("PASS cancelling night vision cannot erase the replacement installed on exit")
+end

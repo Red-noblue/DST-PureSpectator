@@ -146,3 +146,57 @@ for _,prior in ipairs({false,true}) do
     end
 end
 print("PASS offscreen indicator suppression and restoration with pre-existing tags")
+
+-- A component setter may deliver a warning on either side of the write.
+local function interruptedComponent(p,key,early)
+    local methods={[key]=function() return 33 end}
+    return setmetatable({},{
+        __index=methods,
+        __newindex=function(self,k,value)
+            if early then p.events.houndwarning(p) end
+            rawset(self,k,value)
+            if not early then p.events.houndwarning(p) end
+        end,
+    })
+end
+
+for _,early in ipairs({true,false}) do
+    local p=player("interrupted",0)
+    AllPlayers={p}
+    local c=p.components
+    c.sanity=interruptedComponent(p,"OnUpdate",early)
+    c.health.DoDelta=function() return 9 end
+    request(p,"free")
+    assert(not p.pss_watching and not p.update and not c.health.invincible)
+    assert(c.sanity:OnUpdate()==33 and c.health:DoDelta()==9,"retired player still frozen")
+    assert(rawget(c.sanity,"OnUpdate")==nil,"original inherited method was shadowed")
+end
+print("PASS interrupted component installation releases the player and skips later stat changes")
+
+for _,early in ipairs({true,false}) do
+    local p=player("item-owner",0)
+    AllPlayers={p}
+    local c={inventoryitem={GetGrandOwner=function() return p end},
+        finiteuses=interruptedComponent(p,"Use",early)}
+    p.components.inventory.ForEachItem=function(_,visit) visit({components=c}) end
+    request(p,"free")
+    assert(not p.pss_watching and not p.update)
+    assert(c.finiteuses:Use()==33 and rawget(c.finiteuses,"Use")==nil,"use still blocked after warning")
+end
+print("PASS item hook interruptions cannot leave permanent no-wear protection")
+
+do
+    local p=player("retained",0)
+    AllPlayers={p}
+    local c={inventoryitem={GetGrandOwner=function() return p end},
+        finiteuses={Use=function(_,n) return n end}}
+    p.components.inventory.ForEachItem=function(_,visit) visit({components=c}) end
+    request(p,"free")
+    local prior=c.finiteuses.Use
+    c.finiteuses.Use=function(self,n) return prior(self,n)+1 end
+    assert(c.finiteuses:Use(8)==1)
+    request(p,"exit")
+    c.inventoryitem.GetGrandOwner=error
+    assert(c.finiteuses:Use(8)==9)
+    print("PASS a mod retaining a released item hook skips stale owner lookups")
+end
