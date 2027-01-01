@@ -1,6 +1,8 @@
 # Dedicated servers · 专服设置
 
-[Local RC1 installation and rollback · 本地候选版安装及回退](rc1-070.md)
+**0.8.1-dev.1 · Beta** — [Download the matching server package](https://github.com/Red-noblue/DST-PureSpectator/releases/tag/v0.8.1-dev.1). Stop the shards, back up the cluster, then update all shards and clients together. Keep the Workshop ID and existing permissions. Do not load a manual copy alongside the Workshop copy.
+
+**升级和回退**　先停服并备份世界。保留原工坊 ID 和授权，地表、洞穴及客户端使用同一版本。不要同时加载手动安装包与工坊版。需要回退时，请为所有参与方换回同一套旧版文件，保留更新前的世界备份。
 
 Version 0.6.0 reads only admins and speed at startup. 工坊 0.6.0 仅直接读取 admins 和 speed 两项开服参数，其余五项从 0.7.0 起支持。
 
@@ -21,7 +23,7 @@ Merge this entry into the existing return table of each shard's `modoverrides.lu
     enabled = true,
     configuration_options = {
         admins = "grant", roam = true, ocean = true, jump = true,
-        speed = 10, limit = 0, notify = false,
+        speed = 10, limit = 0, notify = false, vitals = "off",
     },
 },
 ```
@@ -38,16 +40,16 @@ Use Tab → player actions → Grant or Revoke. Chat alternatives are `/oballow 
 
 管理员按 Tab 选择同分片玩家，通过玩家操作菜单授予或撤销观战。撤销立即结束观战。临时授权在离线、切换分片或重启后失效。在权限管理页可长期授权，设置和长期权限按分片保存并随世界回档。无需把观战者设为服务器管理员。
 
-Starting with 0.7.0-rc1. Hosting and dedicated servers share seven settings. A native admin can restore the current shard’s launch settings without removing grants or managers. The default view uses the game’s own lighting.
+Hosted games and dedicated servers share eight settings. A native admin can restore the current shard’s launch settings without removing grants or managers. The default view uses the game’s own lighting.
 
-从 0.7.0-rc1 起，建房和专服共用七项设置。原生管理员可以恢复本分片的开服设置，保留授权和管理员身份。视野沿用原生光照。
+建房和专服共用八项设置。原生管理员可以恢复本分片的开服设置，保留授权和管理员身份。默认使用原生视野，观战者可单独调整取景亮度和自由移动速度。
 
 | Key | Effect · 作用 |
 | --- | --- |
 | roam | Free movement · 自由移动 |
 | ocean | Sea access subject to platform and arena restrictions · 海上移动，仍受船只及场地限制 |
 | jump | Jump to a player in free mode · 自由观战时传送到目标 |
-| vitals | 0.8.0-dev only · 仅开发版。默认 `"off"`，`"health"` 仅生命，`"full"` 生命、饥饿、理智。对所有获准跟随的观战者生效。 |
+| vitals | 默认 `"off"`，`"health"` 仅生命，`"full"` 生命、饥饿、理智。对所有获准跟随的观战者生效。 |
 | notify | Notify the target · 被观战通知 |
 | limit | 0 = unlimited · 不限人数。1 / 2 / 3 / 4 / 5 / 6 / 8 / 10 / 12 / 16 / 32 |
 
