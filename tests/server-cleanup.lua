@@ -200,3 +200,45 @@ do
     assert(c.finiteuses:Use(8)==9)
     print("PASS a mod retaining a released item hook skips stale owner lookups")
 end
+
+-- A retained method must not keep silencing a component when removal
+-- bypasses OnDespawn. Map exploration stays off for the departed actor.
+do
+    local v=player("teardown",0)
+    AllPlayers={v}
+    local toggles=0
+    v.player_classified={MapExplorer={EnableUpdate=function(_,on)
+        if on then toggles=toggles+1 end
+    end}}
+    local meter={DoDelta=function(_,n) return n end}
+    v.components.sanity=meter
+    request(v,"free")
+    local frozen=meter.DoDelta
+    assert(v.update and frozen(meter,5)==0)
+    meter.DoDelta=function(self,n) return frozen(self,n)+1 end
+    v.events.onremove(v)
+    assert(not v.update and toggles==0)
+    assert(meter:DoDelta(5)==6,"a removed character's stat hook stayed active")
+    print("PASS removal retires retained stat hooks without enabling a departed player's map")
+end
+
+-- Some mods run their listener before delegating to the game's setter.
+for _,key in ipairs({"hunger","health"}) do
+    local v=player("late-"..key,0)
+    AllPlayers={v}
+    local c=v.components
+    c.hunger={IsPaused=function(self) return self.paused end,
+        Pause=function(self)
+            if key=="hunger" then v.events.houndwarning(v) end
+            self.paused=true
+        end,
+        Resume=function(self) self.paused=false end}
+    c.health.SetInvincible=function(self,on)
+        if key=="health" and on then v.events.houndwarning(v) end
+        self.invincible=on
+    end
+    request(v,"free")
+    assert(not v.update and not v.pss_watching)
+    assert(not c.hunger:IsPaused() and not c.health.invincible,key.." applied protection after exit")
+end
+print("PASS warning before native setters cannot leave hunger or invulnerability active")

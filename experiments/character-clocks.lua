@@ -21,7 +21,7 @@ do
         local function save(_,data)
             if ours and data then data.ispaused=nil end
         end
-        if not install(s,s.effectUndo,age,"PauseAging",transfer,function()
+        if not install(s,age,"PauseAging",transfer,function()
             if age.PauseAging==transfer then age.PauseAging=raw end
         end) then return end
         if holdEffect(s,age,owns,save,function() age:ResumeAging() end)

@@ -255,9 +255,9 @@ end
 
 -- Component setters may synchronously end the session before or after
 -- assigning the method. The rollback must be registered first and idempotent.
-local function install(s,stack,obj,key,method,undo)
+local function install(s,obj,key,method,undo)
     if s.closed then return end
-    stack[#stack+1]=undo
+    s.undo[#s.undo+1]=undo
     obj[key]=method
     if s.closed then undo() return end
     return method
@@ -272,7 +272,7 @@ local function mute(s,obj,key,value)
             if muted then return value end
             return original(...)
         end
-        return install(s,s.undo,obj,key,replacement,function()
+        return install(s,obj,key,replacement,function()
             muted=false
             if obj[key]==replacement then obj[key]=old end
         end)
@@ -298,7 +298,7 @@ local function holdEffect(s,obj,owned,save,finish)
         if patch then save(self,data,...) end
         return data,refs
     end
-    return install(s,s.effectUndo,obj,"OnSave",snapshot,function()
+    return install(s,obj,"OnSave",snapshot,function()
         held=false
         if obj.OnSave==snapshot then obj.OnSave=raw end
         if owned() then finish() end
@@ -326,7 +326,7 @@ local function protectTimeSkips(s,timer,slots)
     local depth=0
     local function hook(key,fn)
         local raw=G.rawget(timer,key)
-        return install(s,s.effectUndo,timer,key,fn,function()
+        return install(s,timer,key,fn,function()
             slots=nil
             if timer[key]==fn then timer[key]=raw end
         end)
@@ -408,14 +408,6 @@ local function freezeEffects(p,s)
     end
 end
 
-local function releaseEffects(s)
-    for i=#s.effectUndo,1,-1 do
-        local ok,err=G.pcall(s.effectUndo[i])
-        if not ok then G.print("[PureSpectator] effect restore failed",err) end
-    end
-    s.effectUndo={}
-end
-
 -- Keep the native decay task running so a save never serializes a paused item.
 -- A transferred item may outlive two overlapping spectator sessions.
 -- Share a wrapper only while it is still the installed method.
@@ -451,8 +443,8 @@ local function freezeItems(p,s,container,seen)
                     component[key]=guardState.raw
                 end
             end
-            if shared then s.itemUndo[#s.itemUndo+1]=release
-            else install(s,s.itemUndo,component,key,wrapper,release) end
+            if shared then s.undo[#s.undo+1]=release
+            else install(s,component,key,wrapper,release) end
         end
         guard(c.perishable,"CalcModifier_Internal")
         guard(c.fueled,"DoDelta")
@@ -462,11 +454,20 @@ local function freezeItems(p,s,container,seen)
     end)
 end
 
--- Items can survive the player. Release them even when character teardown
--- makes the normal teleport and player-component restoration unsafe.
-local function releaseItems(s)
-    for _,undo in G.ipairs(s.itemUndo) do G.pcall(undo) end
-    s.itemUndo={}
+-- All temporary methods belong to one session, even when their component
+-- outlives its player. Undo in reverse installation order (nested save hooks).
+local function releaseChanges(s)
+    local ok=true
+    local undo=s.undo
+    s.undo={}
+    for i=#undo,1,-1 do
+        local restored,err=G.pcall(undo[i])
+        if not restored then
+            ok=false
+            G.print("[PureSpectator] component restore failed",err)
+        end
+    end
+    return ok
 end
 
 local function isolate(p,s)
@@ -479,7 +480,7 @@ local function isolate(p,s)
             if tag=="nohasslers" and sessions[p]==s then return true end
             return old(self,tag,...)
         end
-        install(s,s.undo,area,"CurrentlyInTag",check,function()
+        install(s,area,"CurrentlyInTag",check,function()
             if area.CurrentlyInTag==check then area.CurrentlyInTag=raw end
         end)
     end
@@ -574,13 +575,25 @@ local function resumeMoon(p,s)
     end
 end
 
+-- The native setters can dispatch an exit before they finish their write.
+-- Check the actual state on both sides and never touch a replacement.
+local function resumeHunger(p,s)
+    if s.paused and p.components.hunger==s.hunger and s.hunger:IsPaused() then
+        s.hunger:Resume()
+    end
+end
+
+local function releaseImmunity(p,s)
+    if s.protected and p.components.health==s.health and s.health.invincible then
+        s.health:SetInvincible(false)
+    end
+end
+
 local function stop(p, msg)
     local s = sessions[p]
     if not s then return end
     sessions[p] = nil
     s.closed=true
-    releaseItems(s)
-    releaseEffects(s)
     -- Each restoration is independent. A broken component must not leave
     -- the rest of the player hidden, invulnerable or without controls.
     local failed=false
@@ -593,7 +606,7 @@ local function stop(p, msg)
         return ok
     end
     if s.task then restore("timer",s.task.Cancel,s.task) end
-    if not p:IsValid() then return end
+    if not p:IsValid() then releaseChanges(s) return end
     local c = p.components
     local x,y,z=returnPoint(s)
     local landed=restore("return",p.Physics.Teleport,p.Physics,x,y,z)
@@ -601,12 +614,13 @@ local function stop(p, msg)
         landed=restore("transform",p.Transform.SetPosition,p.Transform,x,y,z)
     end
     if msg and (x~=s.x or z~=s.z) then msg="原落点已不可用，已在其他陆地结束观战" end
-    for _,undo in G.ipairs(s.undo) do restore("component",undo) end
+    -- Keep attributes and map publishing suspended until we have landed.
+    if not releaseChanges(s) then failed=true end
     if s.disabled then restore("physics",p.Physics.SetActive,p.Physics,true) end
     if s.hidden then restore("visibility",p.Show,p) end
     for _,tag in G.ipairs(s.tags) do restore(tag,p.RemoveTag,p,tag) end
-    if s.paused and c.hunger==s.hunger then restore("hunger",c.hunger.Resume,c.hunger) end
-    if s.protected and c.health==s.health then restore("health",c.health.SetInvincible,c.health,false) end
+    restore("hunger",resumeHunger,p,s)
+    restore("health",releaseImmunity,p,s)
     if c.playercontroller==s.controller and not p._despawning then
         restore("controls",s.controller.Enable,s.controller,true)
     end
@@ -866,11 +880,47 @@ local function tick(p)
     end
 end
 
+local function freezePlayer(p,s)
+    local c=p.components
+    if c.hunger and not c.hunger:IsPaused() then
+        s.paused=true
+        c.hunger:Pause()
+        if sessions[p]~=s then
+            if p:IsValid() and not sessions[p] then resumeHunger(p,s) end
+            return
+        end
+    end
+    if not c.health.invincible then
+        s.protected=true
+        c.health:SetInvincible(true)
+        if sessions[p]~=s then
+            if p:IsValid() and not sessions[p] then releaseImmunity(p,s) end
+            return
+        end
+    end
+    for _,key in G.ipairs({"sanity","temperature","moisture","wereness"}) do
+        mute(s,c[key],"OnUpdate")
+        mute(s,c[key],"LongUpdate")
+        mute(s,c[key],"DoDelta",0)
+    end
+    mute(s,c.wereness,"SetPercent")
+    -- Wanda consumes pending damage/healing before calling Health:DoDelta.
+    -- Preserve the queue as well as the fraction of the current year.
+    mute(s,c.oldager,"OnUpdate")
+    mute(s,c.oldager,"LongUpdate")
+    mute(s,c.oldager,"OnTakeDamage",true)
+    mute(s,c.oldager,"FastForwardDamageOverTime")
+    mute(s,c.hunger,"DoDelta",0)
+    mute(s,c.health,"DoDelta",0)
+    freezeEffects(p,s)
+    freezeItems(p,s,c.inventory,{})
+end
+
 local function enter(p,t)
     local c = p.components
     local x,y,z = p.Transform:GetWorldPosition()
     serial = serial+1
-    local s = {x=x,y=y,z=z,target=t,free=t==nil,serial=serial,started=G.GetTime(),tags={},undo={},itemUndo={},effectUndo={},scan=G.GetTime()+.5,
+    local s = {x=x,y=y,z=z,target=t,free=t==nil,serial=serial,started=G.GetTime(),tags={},undo={},scan=G.GetTime()+.5,
         controller=c.playercontroller,health=c.health,hunger=c.hunger,
         sanity=c.sanity,temperature=c.temperature,moisture=c.moisture,wereness=c.wereness,oldager=c.oldager}
     sessions[p] = s
@@ -891,38 +941,13 @@ local function enter(p,t)
             if sessions[p]~=s then return end
         end
     end
-    if c.hunger and not c.hunger:IsPaused() then
-        s.paused=true
-        c.hunger:Pause()
-        if sessions[p]~=s then return end
-    end
-    if not c.health.invincible then
-        s.protected=true
-        c.health:SetInvincible(true)
-        if sessions[p]~=s then return end
-    end
+    freezePlayer(p,s)
+    if sessions[p]~=s then return end
     s.hidden=true
     p:Hide()
     if sessions[p]~=s then return end
     s.disabled=true
     p.Physics:SetActive(false)
-    if sessions[p]~=s then return end
-    for _,key in G.ipairs({"sanity","temperature","moisture","wereness"}) do
-        mute(s,c[key],"OnUpdate")
-        mute(s,c[key],"LongUpdate")
-        mute(s,c[key],"DoDelta",0)
-    end
-    mute(s,c.wereness,"SetPercent")
-    -- Wanda consumes pending damage/healing before calling Health:DoDelta.
-    -- Preserve the queue as well as the fraction of the current year.
-    mute(s,c.oldager,"OnUpdate")
-    mute(s,c.oldager,"LongUpdate")
-    mute(s,c.oldager,"OnTakeDamage",true)
-    mute(s,c.oldager,"FastForwardDamageOverTime")
-    mute(s,c.hunger,"DoDelta",0)
-    mute(s,c.health,"DoDelta",0)
-    freezeEffects(p,s)
-    freezeItems(p,s,c.inventory,{})
     if sessions[p]~=s then return end
     isolate(p,s)
     if sessions[p]~=s then return end
@@ -1116,11 +1141,11 @@ AddPlayerPostInit(function(p)
     p:ListenForEvent("death",died)
     p:ListenForEvent("ms_becameghost",died)
     p:ListenForEvent("onremove",function(inst)
-        -- Removal can bypass OnDespawn. Do not touch components during teardown.
+        -- Removal can bypass OnDespawn. Retire hooks without returning the player.
         inst._pss_departed=true
         local s=sessions[inst]
         sessions[inst]=nil
-        if s then s.closed=true releaseItems(s) releaseEffects(s) end
+        if s then s.closed=true releaseChanges(s) end
         policy.forget(inst)
         if s and s.task then G.pcall(s.task.Cancel,s.task) end
     end)
