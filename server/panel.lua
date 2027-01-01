@@ -59,6 +59,19 @@ local function refreshCard()
 end
 if G.TheNet:IsDedicated() then return end
 
+-- The two native badges extrapolate between network updates. Keep drawing
+-- the authoritative value, but advance no local time while watching.
+local function pausePrediction(badge)
+    local update=badge.OnUpdate
+    if not update then return end
+    badge.OnUpdate=function(self,dt,...)
+        if active and active==G.ThePlayer and self.owner==active then dt=0 end
+        return update(self,dt,...)
+    end
+end
+AddClassPostConstruct("widgets/werebadge",pausePrediction)
+AddClassPostConstruct("widgets/wandaagebadge",pausePrediction)
+
 local Widget = G.require("widgets/widget")
 local Screen = G.require("widgets/screen")
 local Image = G.require("widgets/image")

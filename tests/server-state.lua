@@ -40,7 +40,7 @@ local function player(id,x)
         HasTag=function(s,k) return s[k] end,AddTag=function(s,k) s[k]=true end,
         RemoveTag=function(s,k) s[k]=nil end,events={},ListenForEvent=function(s,k,f) s.events[k]=f end,
         OnDespawn=noop,Hide=noop,Show=noop,GetSaveRecord=function(s,hook)
-            local record={x=s.x,puid=1}
+            local record={x=s.x,puid=1,data={fullmoontriggered=s.fullmoontriggered}}
             if type(hook)=="function" then hook() end
             return record,"refs"
         end}

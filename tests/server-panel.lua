@@ -986,3 +986,27 @@ do
     PSSView.state("")
     print("PASS vision toggles preserve card and free movement exposes settings")
 end
+
+-- Native badges predict the next meter value locally between server updates.
+for _,name in ipairs({"widgets/werebadge","widgets/wandaagebadge"}) do
+    local function badge(owner)
+        local w={owner=owner,value=0}
+        function w:OnUpdate(dt) self.value=self.value+dt end
+        if hooks[name] then hooks[name](w) end
+        return w
+    end
+    PSSView.state("")
+    local mine,other=badge(ThePlayer),badge({})
+    mine:OnUpdate(1)
+    PSSView.state("two",true,true,"10:1")
+    mine:OnUpdate(2)
+    other:OnUpdate(2)
+    local rebuilt=badge(ThePlayer)
+    PSSView.state("@two",true,true,"10:2")
+    rebuilt:OnUpdate(3)
+    assert(mine.value==1 and other.value==2 and rebuilt.value==0,name)
+    PSSView.state("")
+    rebuilt:OnUpdate(1)
+    assert(rebuilt.value==1)
+end
+print("PASS character meter prediction stops only for the local observer and resumes on exit")

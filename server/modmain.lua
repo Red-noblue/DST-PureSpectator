@@ -501,6 +501,25 @@ local function returnPoint(s)
     return s.x,s.y,s.z
 end
 
+-- Woodie marks a full moon as handled before calling SetPercent. If the
+-- meter was frozen at zero, the native transformation has not happened yet.
+local function pendingMoon(p,s)
+    local w=s.wereness
+    return p.prefab=="woodie" and p.fullmoontriggered and w and w==p.components.wereness
+        and G.TheWorld.state.isfullmoon and w.GetWereMode and w.GetPercent
+        and w:GetWereMode()=="fullmoon" and w:GetPercent()==0
+end
+
+local function resumeMoon(p,s)
+    if not pendingMoon(p,s) then return end
+    if p._despawning or p._pss_departed then
+        p.fullmoontriggered=nil -- native load rechecks the moon on the destination shard
+    elseif alive(p) and not p:HasTag("player_lunar_aligned") then
+        s.wereness:SetPercent(1,true)
+        s.wereness:StartDraining()
+    end
+end
+
 local function stop(p, msg)
     local s = sessions[p]
     if not s then return end
@@ -537,6 +556,7 @@ local function stop(p, msg)
     if c.playercontroller==s.controller and not p._despawning then
         restore("controls",s.controller.Enable,s.controller,true)
     end
+    if s.wereness then restore("full moon",resumeMoon,p,s) end
     if msg and not p._despawning then
         if failed then msg=landed and "恢复未完全成功，请检查角色状态" or "未能归位，请联系管理员" end
         restore("state",reply,p,nil,msg)
@@ -549,6 +569,7 @@ local function returnReason(p,s)
     -- overwriting the new component or another mod's replacement method.
     local c=p.components
     if c.sanity~=s.sanity or c.moisture~=s.moisture or c.temperature~=s.temperature
+        or c.wereness~=s.wereness or c.oldager~=s.oldager
         or c.playercontroller~=s.controller or c.health~=s.health or c.hunger~=s.hunger then
         return "角色组件已变化，已结束观战"
     end
@@ -797,7 +818,7 @@ local function enter(p,t)
     serial = serial+1
     local s = {x=x,y=y,z=z,target=t,free=t==nil,serial=serial,started=G.GetTime(),tags={},undo={},itemUndo={},effectUndo={},scan=G.GetTime()+.5,
         controller=c.playercontroller,health=c.health,hunger=c.hunger,
-        sanity=c.sanity,temperature=c.temperature,moisture=c.moisture}
+        sanity=c.sanity,temperature=c.temperature,moisture=c.moisture,wereness=c.wereness,oldager=c.oldager}
     sessions[p] = s
     -- Hooks may synchronously dispatch death, despawn or a warning.
     -- Never continue mutating a player after stop() has already restored it.
@@ -832,11 +853,18 @@ local function enter(p,t)
     s.disabled=true
     p.Physics:SetActive(false)
     if sessions[p]~=s then return end
-    for _,key in G.ipairs({"sanity","temperature","moisture"}) do
+    for _,key in G.ipairs({"sanity","temperature","moisture","wereness"}) do
         mute(s,c[key],"OnUpdate")
         mute(s,c[key],"LongUpdate")
         mute(s,c[key],"DoDelta",0)
     end
+    mute(s,c.wereness,"SetPercent")
+    -- Wanda consumes pending damage/healing before calling Health:DoDelta.
+    -- Preserve the queue as well as the fraction of the current year.
+    mute(s,c.oldager,"OnUpdate")
+    mute(s,c.oldager,"LongUpdate")
+    mute(s,c.oldager,"OnTakeDamage",true)
+    mute(s,c.oldager,"FastForwardDamageOverTime")
     mute(s,c.hunger,"DoDelta",0)
     mute(s,c.health,"DoDelta",0)
     freezeEffects(p,s)
@@ -1006,7 +1034,9 @@ AddPlayerPostInit(function(p)
     p.GetSaveRecord = function(inst,...)
         -- A component save hook may end observation after coordinates were captured.
         local s = sessions[inst]
+        local moon=s and pendingMoon(inst,s)
         local record,refs = save(inst,...)
+        if moon and record.data then record.data.fullmoontriggered=nil end
         s = s or sessions[inst]
         if s then
             record.x,record.y,record.z = returnPoint(s)
