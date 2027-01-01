@@ -14,6 +14,8 @@ jobs:
       - run: luac5.1 -p server/*.lua
       - run: luac5.1 -p tests/integration/*.lua
       - run: lua5.1 tests/server-state.lua
+      - run: lua5.1 experiments/vision-layers-test.lua
+      - run: lua5.1 experiments/character-clocks-test.lua
       - run: lua5.1 tests/server-camera.lua
       - run: lua5.1 tests/server-panel.lua
       - run: lua5.1 tests/server-config.lua
@@ -27,6 +29,8 @@ jobs:
       - run: lua5.1 tests/bookmark.lua
       - run: lua5.1 tests/server-domain.lua
       - run: lua5.1 tests/server-cleanup.lua
+      - run: lua5.1 tests/server-effects.lua
+      - run: lua5.1 tests/server-character.lua
       - run: lua5.1 tests/server-reconnect.lua
       - run: lua5.1 tests/upgrade-policy.lua server/policy.lua
       - run: lua5.1 tests/server-retention.lua

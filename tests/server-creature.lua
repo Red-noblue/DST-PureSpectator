@@ -27,7 +27,7 @@ assert(p.x==112 and kind=="rabbit")
 v.x=612
 p.update(p)
 assert(p.x==612 and p:GetSaveRecord().x==0)
-for i=1,40 do advance(.1) move(p,1,0) end
+for i=1,40 do advance(.1) move(p,1,0,100,stamp) end
 assert(p.x>612 and p.x<=624 and v.x==612)
 act("creature","",first)
 assert(kind=="rabbit")

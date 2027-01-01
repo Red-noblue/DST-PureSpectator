@@ -11,7 +11,7 @@ end
 
 -- Separate feedback from camera state: notices must never reset a live view.
 AddClientModRPCHandler(ns,"notice",function(msg)
-    if G.ChatHistory then G.ChatHistory:OnSystemMessage("[观战] "..msg) end
+    PSSMessage(msg)
 end)
 local function notice(p,msg)
     SendModRPCToClient(GetClientModRPC(ns,"notice"),p.userid,msg)
@@ -135,9 +135,12 @@ local function inTransit(sg)
 end
 
 local function targetPoint(p,following)
-    if alive(p) and not sessions[p] and not p:HasTag("pss_watching")
-        and (p.entity:IsVisible() or (following and inTransit(p.sg))) then
-        return position(p)
+    if alive(p) and not sessions[p] and not p:HasTag("pss_watching") then
+        local visible=p.entity:IsVisible()
+        if visible or (following and inTransit(p.sg)) then
+            local x,z=position(p)
+            return x,z,visible
+        end
     end
 end
 
@@ -250,21 +253,29 @@ local function risk(p,entering)
     end
 end
 
+-- Component setters may synchronously end the session before or after
+-- assigning the method. The rollback must be registered first and idempotent.
+local function install(s,obj,key,method,undo)
+    if s.closed then return end
+    s.undo[#s.undo+1]=undo
+    obj[key]=method
+    if s.closed then undo() return end
+    return method
+end
+
 -- Scope changes to this observer's component instances. Preserve later overrides.
 local function mute(s,obj,key,value)
-    if obj and G.type(obj[key])=="function" then
+    if not s.closed and obj and G.type(obj[key])=="function" then
         local old = G.rawget(obj,key)
         local original,muted=obj[key],true
         local function replacement(...)
             if muted then return value end
             return original(...)
         end
-        obj[key] = replacement
-        s.undo[#s.undo+1] = function()
+        return install(s,obj,key,replacement,function()
             muted=false
             if obj[key]==replacement then obj[key]=old end
-        end
-        return replacement
+        end)
     end
 end
 
@@ -273,6 +284,225 @@ end
 local function foreignPublisher(p)
     local gps,share=p.components.globalposition,p.components.maprevealer
     return (gps and gps.inst and gps.inst~=p) or (share and share.inst and share.inst~=p)
+end
+
+-- Only suspend attached effect lifetimes. Character cooldowns and world
+-- timers may use the same component, so never pause a player's whole timer.
+local function holdEffect(s,obj,owned,save,finish)
+    local previous,raw=obj.OnSave,G.rawget(obj,"OnSave")
+    local held=true
+    local function snapshot(self,...)
+        -- The original serializer may trigger exit after copying the state.
+        local patch=held and owned()
+        local data,refs=previous(self,...)
+        if patch then save(self,data,...) end
+        return data,refs
+    end
+    return install(s,obj,"OnSave",snapshot,function()
+        held=false
+        if obj.OnSave==snapshot then obj.OnSave=raw end
+        if owned() then finish() end
+    end)
+end
+
+-- Ordinary food and healing effects share two expiry names across mods.
+-- Only opt in to nonstandard names when we know the attached prefab too.
+-- A single timer could otherwise be a cooldown, an explosion or a pulse.
+local customExpiry={
+    umdebuff_moonburn="moonburnduration",
+    umdebuff_pyre_toxin="pyretoxinduration",
+    walterbonus_buff="walterbonus_timer",
+    shockstundebuff="stunover",
+    shockstundebuffimmunity="immunityover",
+    wixie_stinkdebuff="stinkyover",
+}
+
+-- Timer:LongUpdate calls SetTimeLeft even on paused timers. Shield only
+-- the slots we paused, only during that call. An explicit refresh outside
+-- a time skip must still take effect, including on the same timer object.
+local function protectTimeSkips(s,timer,slots)
+    local update,set=timer.LongUpdate,timer.SetTimeLeft
+    if not update or not set then return end
+    local depth=0
+    local function hook(key,fn)
+        local raw=G.rawget(timer,key)
+        return install(s,timer,key,fn,function()
+            slots=nil
+            if timer[key]==fn then timer[key]=raw end
+        end)
+    end
+    local function finish(ok,...)
+        depth=depth-1
+        if not ok then G.error((...)) end
+        return ...
+    end
+    hook("SetTimeLeft",function(self,name,...)
+        if depth>0 and slots and slots[name] and slots[name]() then return end
+        return set(self,name,...)
+    end)
+    hook("LongUpdate",function(self,...)
+        if not slots then return update(self,...) end
+        depth=depth+1
+        return finish(G.pcall(update,self,...))
+    end)
+end
+
+local function freezeTimer(s,buff,timer,key)
+    local slot=timer.timers[key]
+    if not slot or slot.paused then return end
+    local paused=false
+    local function held()
+        return paused and buff:IsValid() and buff.components.timer==timer
+            and timer.timers[key]==slot and slot.paused
+    end
+    local function save(_,data)
+        local saved=data and data.timers and data.timers[key]
+        if saved and timer.timers[key]==slot then saved.paused=false end
+    end
+    local function resume() timer:ResumeTimer(key) end
+    if not holdEffect(s,timer,held,save,resume) or timer.timers[key]~=slot or slot.paused then return end
+    paused=true
+    timer:PauseTimer(key)
+    if not held() then return end
+    if s.closed then resume() else return held end
+end
+
+-- A one-shot task has no native pause. Leave the attached state intact,
+-- remember only the remaining time and let its owner rebuild the callback.
+local function holdDeadline(s,obj,key,current,patch,restart)
+    local task=obj[key]
+    if s.closed or G.type(task)~="table" or G.type(task.Cancel)~="function"
+        or G.type(obj.OnSave)~="function" then return end
+    local ok,left=G.pcall(G.GetTaskRemaining,task)
+    if not ok or G.type(left)~="number" or not (left>0 and left<G.math.huge) then return end
+    local function owned() return obj[key]==nil and current() end
+    local function save(_,...) patch(left,...) end
+    local function resume() restart(left) end
+    if holdEffect(s,obj,owned,save,resume) and obj[key]==task and current() then
+        obj[key]=nil
+        task:Cancel()
+    end
+end
+
+local function freezeEffect(p,s,debuffs,name,buff)
+    if not buff or buff==p or not buff.components then return end
+    local attached,timer=buff.components.debuff,buff.components.timer
+    if attached and attached.target and attached.target~=p then return end
+    if (buff.prefab=="nightvision_buff" or buff.prefab=="ghostvision_buff")
+        and buff.task and G.type(buff.OnLoad)=="function" then
+        local function current()
+            return buff:IsValid() and debuffs:GetDebuff(name)==buff
+        end
+        local function save(left,_,record)
+            if record and record.remaining==nil then record.remaining=left end
+        end
+        holdDeadline(s,buff,"task",current,save,function(left) buff:OnLoad({remaining=left}) end)
+    elseif timer and timer~=p.components.timer and (not timer.inst or timer.inst==buff)
+        and timer.timers and timer.OnSave and timer.PauseTimer and timer.ResumeTimer then
+        local slots={}
+        for _,key in G.ipairs({"buffover","regenover",customExpiry[buff.prefab]}) do
+            if s.closed then return end
+            slots[key]=freezeTimer(s,buff,timer,key)
+        end
+        if not s.closed and G.next(slots) then protectTimeSkips(s,timer,slots) end
+    end
+end
+
+-- All native warming and cooling meals use one expiry task, regardless
+-- of recipe. Keep the effect itself in place and suspend only its end.
+local function freezeMeal(p,s,temp)
+    if not temp or (temp.inst and temp.inst~=p) or not temp.bellytask
+        or G.type(temp.SetTemperatureInBelly)~="function" then return end
+    local delta,due=temp.bellytemperaturedelta,temp.bellytime
+    if G.type(delta)~="number" or G.type(due)~="number" then return end
+    local function current()
+        return p:IsValid() and p.components.temperature==temp
+            and temp.bellytime==due and temp.bellytemperaturedelta==delta
+    end
+    local function save(left,data)
+        -- Exit or refresh can happen between copying the record and returning it.
+        if data and data.bellytemperaturedelta==delta and data.bellytime==due-G.GetTime() then
+            data.bellytime=left
+        end
+    end
+    holdDeadline(s,temp,"bellytask",current,save,function(left)
+        temp:SetTemperatureInBelly(delta,left)
+    end)
+end
+
+local function freezeEffects(p,s)
+    local debuffs=p.components.debuffable
+    if not debuffs or not debuffs.debuffs then return end
+    for name,entry in G.pairs(debuffs.debuffs) do
+        if sessions[p]~=s then return end
+        freezeEffect(p,s,debuffs,name,entry.inst)
+    end
+end
+
+-- Keep the native decay task running so a save never serializes a paused item.
+-- A transferred item may outlive two overlapping spectator sessions.
+-- Share a wrapper only while it is still the installed method.
+local itemOwners=G.setmetatable({}, {__mode="k"})
+local function freezeItems(p,s,container,seen)
+    if sessions[p]~=s or not container or not container.ForEachItem or seen[container] then return end
+    seen[container]=true
+    container:ForEachItem(function(item)
+        if sessions[p]~=s or seen[item] or not item.components then return end
+        seen[item]=true
+        local c=item.components
+        local function guard(component,key)
+            if sessions[p]~=s or not component or G.type(component[key])~="function" then return end
+            local wrapper=component[key]
+            local guardState=itemOwners[wrapper]
+            local shared=guardState~=nil
+            if not shared then
+                local old=wrapper
+                guardState={raw=G.rawget(component,key),owners={}}
+                wrapper=function(self,...)
+                    if G.next(guardState.owners)==nil then return old(self,...) end
+                    local inv=c.inventoryitem
+                    if inv and inv.GetGrandOwner and guardState.owners[inv:GetGrandOwner()] then return 0 end
+                    return old(self,...)
+                end
+                itemOwners[wrapper]=guardState
+            end
+            if s.closed then return end
+            guardState.owners[p]=s.serial
+            local function release()
+                if guardState.owners[p]==s.serial then guardState.owners[p]=nil end
+                if G.next(guardState.owners)==nil and component[key]==wrapper then
+                    component[key]=guardState.raw
+                end
+            end
+            if shared then s.undo[#s.undo+1]=release
+            else install(s,component,key,wrapper,release) end
+        end
+        guard(c.perishable,"CalcModifier_Internal")
+        -- The native perish update cools hot food even at zero decay.
+        if c.edible and G.type(c.edible.temperaturedelta)=="number" and c.edible.temperaturedelta>0 then
+            guard(c.edible,"AddChill")
+        end
+        guard(c.fueled,"DoDelta")
+        guard(c.finiteuses,"Use")
+        guard(c.armor,"TakeDamage")
+        freezeItems(p,s,c.container,seen)
+    end)
+end
+
+-- All temporary methods belong to one session, even when their component
+-- outlives its player. Undo in reverse installation order (nested save hooks).
+local function releaseChanges(s)
+    local ok=true
+    local undo=s.undo
+    s.undo={}
+    for i=#undo,1,-1 do
+        local restored,err=G.pcall(undo[i])
+        if not restored then
+            ok=false
+            G.print("[PureSpectator] component restore failed",err)
+        end
+    end
+    return ok
 end
 
 local function isolate(p,s)
@@ -285,10 +515,9 @@ local function isolate(p,s)
             if tag=="nohasslers" and sessions[p]==s then return true end
             return old(self,tag,...)
         end
-        area.CurrentlyInTag=check
-        s.undo[#s.undo+1]=function()
+        install(s,area,"CurrentlyInTag",check,function()
             if area.CurrentlyInTag==check then area.CurrentlyInTag=raw end
-        end
+        end)
     end
     mute(s,c.sanityaura,"GetAura",0)
     mute(s,c.sanityaura,"GetBaseAura",0)
@@ -296,6 +525,7 @@ local function isolate(p,s)
     s.gpsUpdate=mute(s,s.gps,"OnUpdate")
     s.reveal=mute(s,s.revealer,"RevealMapToPlayer")
     local map = p.player_classified and p.player_classified.MapExplorer
+    if s.closed then return end
     s.map=map
     if map then
         s.undo[#s.undo+1] = function()
@@ -307,7 +537,12 @@ local function isolate(p,s)
     end
 end
 
-local function sync(p,s,msg)
+local function sync(p,s,msg,keepMove)
+    -- Only the first movement changes follow into free view. Allow keys
+    -- already in flight until the new view is acknowledged or one second passes.
+    s.previousMove=keepMove and s.stamp or nil
+    s.moveDeadline=keepMove and G.GetTime()+1 or nil
+    s.retrySight=nil
     local id = s.target and s.target.userid or ""
     -- A delayed timeout must not cancel a later view of the same user.
     s.view=(s.view or 0)+1
@@ -356,10 +591,44 @@ local function returnPoint(s)
     return s.x,s.y,s.z
 end
 
+-- Woodie marks a full moon as handled before calling SetPercent. If the
+-- meter was frozen at zero, the native transformation has not happened yet.
+local function pendingMoon(p,s)
+    local w=s.wereness
+    return p.prefab=="woodie" and p.fullmoontriggered and w and w==p.components.wereness
+        and G.TheWorld.state.isfullmoon and w.GetWereMode and w.GetPercent
+        and w:GetWereMode()=="fullmoon" and w:GetPercent()==0
+end
+
+local function resumeMoon(p,s)
+    if not pendingMoon(p,s) then return end
+    if p._despawning or p._pss_departed then
+        p.fullmoontriggered=nil -- native load rechecks the moon on the destination shard
+    elseif alive(p) and not p:HasTag("player_lunar_aligned") then
+        s.wereness:SetPercent(1,true)
+        s.wereness:StartDraining()
+    end
+end
+
+-- The native setters can dispatch an exit before they finish their write.
+-- Check the actual state on both sides and never touch a replacement.
+local function resumeHunger(p,s)
+    if s.paused and p.components.hunger==s.hunger and s.hunger:IsPaused() then
+        s.hunger:Resume()
+    end
+end
+
+local function releaseImmunity(p,s)
+    if s.protected and p.components.health==s.health and s.health.invincible then
+        s.health:SetInvincible(false)
+    end
+end
+
 local function stop(p, msg)
     local s = sessions[p]
     if not s then return end
     sessions[p] = nil
+    s.closed=true
     -- Each restoration is independent. A broken component must not leave
     -- the rest of the player hidden, invulnerable or without controls.
     local failed=false
@@ -372,7 +641,7 @@ local function stop(p, msg)
         return ok
     end
     if s.task then restore("timer",s.task.Cancel,s.task) end
-    if not p:IsValid() then return end
+    if not p:IsValid() then releaseChanges(s) return end
     local c = p.components
     local x,y,z=returnPoint(s)
     local landed=restore("return",p.Physics.Teleport,p.Physics,x,y,z)
@@ -380,15 +649,17 @@ local function stop(p, msg)
         landed=restore("transform",p.Transform.SetPosition,p.Transform,x,y,z)
     end
     if msg and (x~=s.x or z~=s.z) then msg="原落点已不可用，已在其他陆地结束观战" end
-    for _,undo in G.ipairs(s.undo) do restore("component",undo) end
+    -- Keep attributes and map publishing suspended until we have landed.
+    if not releaseChanges(s) then failed=true end
     if s.disabled then restore("physics",p.Physics.SetActive,p.Physics,true) end
     if s.hidden then restore("visibility",p.Show,p) end
     for _,tag in G.ipairs(s.tags) do restore(tag,p.RemoveTag,p,tag) end
-    if s.paused and c.hunger==s.hunger then restore("hunger",c.hunger.Resume,c.hunger) end
-    if s.protected and c.health==s.health then restore("health",c.health.SetInvincible,c.health,false) end
+    restore("hunger",resumeHunger,p,s)
+    restore("health",releaseImmunity,p,s)
     if c.playercontroller==s.controller and not p._despawning then
         restore("controls",s.controller.Enable,s.controller,true)
     end
+    if s.wereness then restore("full moon",resumeMoon,p,s) end
     if msg and not p._despawning then
         if failed then msg=landed and "恢复未完全成功，请检查角色状态" or "未能归位，请联系管理员" end
         restore("state",reply,p,nil,msg)
@@ -400,7 +671,9 @@ local function returnReason(p,s)
     -- A new publisher could send the hidden body's position. Stop without
     -- overwriting the new component or another mod's replacement method.
     local c=p.components
-    if c.playercontroller~=s.controller or c.health~=s.health or c.hunger~=s.hunger then
+    if c.sanity~=s.sanity or c.moisture~=s.moisture or c.temperature~=s.temperature
+        or c.wereness~=s.wereness or c.oldager~=s.oldager
+        or c.playercontroller~=s.controller or c.health~=s.health or c.hunger~=s.hunger then
         return "角色组件已变化，已结束观战"
     end
     if foreignPublisher(p) or c.globalposition~=s.gps or c.maprevealer~=s.revealer
@@ -456,9 +729,13 @@ end
 
 -- A direction is the only movement input. Distance is budgeted on the
 -- server clock, so a burst of packets cannot accelerate the observer.
-AddModRPCHandler(ns,"move",function(p,dx,dz)
+AddModRPCHandler(ns,"move",function(p,dx,dz,percent,stamp)
+    if percent==nil then percent=100 end
+    if G.type(percent)~="number" or not (percent>=10 and percent<=100) then return end
     local s = sessions[p]
-    if not s or warned(p) or not rules.roam or G.type(dx) ~= "number" or G.type(dz) ~= "number" then return end
+    if not s or not stamp then return end
+    if stamp~=s.stamp and (stamp~=s.previousMove or G.GetTime()>=s.moveDeadline) then return end
+    if warned(p) or not rules.roam or G.type(dx) ~= "number" or G.type(dz) ~= "number" then return end
     local danger=returnReason(p,s)
     if danger then return stop(p,danger) end
     if not policy.can(p) or not alive(p) or not p.components.health:IsInvincible() then
@@ -469,13 +746,14 @@ AddModRPCHandler(ns,"move",function(p,dx,dz)
     local now = G.GetTime()
     local dt = G.math.min(.1, now - (s.lastmove or (now - .066)))
     if dt < .03 then return end
+    if stamp==s.stamp then s.previousMove=nil end
     s.lastmove = now
     if not s.free then
         s.free = true
-        sync(p,s,"自由移动")
+        sync(p,s,"自由移动",true)
     end
     local x,_,z = p.Transform:GetWorldPosition()
-    local distance = rules.speed * dt / length
+    local distance = rules.speed * dt / length * (percent/100)
     if s.creature then
         if rules.jump then
             trackCreature(p,s,dx*distance,dz*distance)
@@ -541,9 +819,9 @@ local function follow(p)
     end
     -- Resolve the target after risk checks, once for this observer and tick.
     -- Never cache a boat offset or a permission decision across ticks.
-    local x,z
+    local x,z,visible
     if not s.free then
-        x,z=targetPoint(s.target,true)
+        x,z,visible=targetPoint(s.target,true)
         if not x then return stop(p,"目标暂不可观战，已返回原位") end
     end
     -- Hold the warning at its current location instead of carrying it to
@@ -556,7 +834,7 @@ local function follow(p)
         notice(p,"塌陷锁定已解除，可移动或重新跟随")
     end
     s.locked=locked
-    if s.free or not s.target.entity:IsVisible() then
+    if s.free or not visible then
         local px,_,pz = p.Transform:GetWorldPosition()
         if conflict(nearby(px,pz),px,pz,p) then stop(p,"首领靠近，已返回原位") return end
         if not allowed(px,pz) then stop(p,"已离开可观战区域") return end
@@ -569,7 +847,7 @@ local function follow(p)
     end
     -- Drowning, wormholes and teleport staffs temporarily hide players.
     -- Hold the last safe origin, without admitting new hidden targets.
-    if not s.target.entity:IsVisible() then
+    if not visible then
         s.transitUntil = s.transitUntil or G.GetTime()+6
         if G.GetTime() >= s.transitUntil then stop(p,"目标长时间不可见，已返回原位") end
         return
@@ -581,6 +859,54 @@ local function follow(p)
     if px~=x or py~=0 or pz~=z then p.Physics:Teleport(x,0,z) end
 end
 
+-- At most one query per watched player per second. Only two public visual
+-- flags cross the wire. Never trust a client to name a viewer or a target.
+local sightToken=0
+local weakComponent={__mode="v"}
+local samples=G.setmetatable({}, {__mode="k"})
+AddModRPCHandler(ns,"sight",function(p,token,bits)
+    local a=samples[p]
+    if not a or not a.pending or token~=a.pending or G.GetTime()-a.asked>1 then return end
+    local n,g=policy.unpackSight(bits)
+    if n==nil then return end
+    a.pending=nil
+    a.at,a.night,a.goggles=G.GetTime(),n,g
+end)
+local function askSight(t,token)
+    SendModRPCToClient(GetClientModRPC(ns,"askSight"),t.userid,token)
+end
+local function sampleSight(p,s)
+    local t=s.target
+    if s.free or not t then return end
+    local v=t.components and t.components.playervision
+    if not v then
+        samples[t]=nil
+        if s.night or s.goggles then
+            SendModRPCToClient(GetClientModRPC(ns,"sight"),p.userid,s.stamp,0)
+            s.night,s.goggles=false,false
+        end
+        return
+    end
+    local now=G.GetTime()
+    if s.sightStamp==s.stamp and now<(s.nextSight or 0) then return end
+    s.nextSight=now+.25
+    local a=samples[t]
+    if not a or a.component~=v then a=G.setmetatable({component=v},weakComponent) samples[t]=a end
+    if not a.asked or now-a.asked>=1 then
+        sightToken=sightToken%2147483647+1
+        a.asked,a.pending=now,sightToken
+        -- Keep the rate limit and continue to server fallback even on send errors.
+        if not G.pcall(askSight,t,a.pending) then a.pending=nil end
+    end
+    local n,g
+    if a.at and now-a.at<2 then n,g=a.night,a.goggles
+    else n,g=v:HasNightVision()==true,v:HasGoggleVision()==true end
+    if s.sightStamp~=s.stamp or n~=s.night or g~=s.goggles then
+        s.sightStamp,s.night,s.goggles=s.stamp,n,g
+        SendModRPCToClient(GetClientModRPC(ns,"sight"),p.userid,s.stamp,policy.packSight(n,g))
+    end
+end
+
 local function tick(p)
     local ok,err = G.pcall(follow,p)
     if not ok then
@@ -589,12 +915,50 @@ local function tick(p)
     end
 end
 
+local function freezePlayer(p,s)
+    local c=p.components
+    if c.hunger and not c.hunger:IsPaused() then
+        s.paused=true
+        c.hunger:Pause()
+        if sessions[p]~=s then
+            if p:IsValid() and not sessions[p] then resumeHunger(p,s) end
+            return
+        end
+    end
+    if not c.health.invincible then
+        s.protected=true
+        c.health:SetInvincible(true)
+        if sessions[p]~=s then
+            if p:IsValid() and not sessions[p] then releaseImmunity(p,s) end
+            return
+        end
+    end
+    for _,key in G.ipairs({"sanity","temperature","moisture","wereness"}) do
+        mute(s,c[key],"OnUpdate")
+        mute(s,c[key],"LongUpdate")
+        mute(s,c[key],"DoDelta",0)
+    end
+    mute(s,c.wereness,"SetPercent")
+    -- Wanda consumes pending damage/healing before calling Health:DoDelta.
+    -- Preserve the queue as well as the fraction of the current year.
+    mute(s,c.oldager,"OnUpdate")
+    mute(s,c.oldager,"LongUpdate")
+    mute(s,c.oldager,"OnTakeDamage",true)
+    mute(s,c.oldager,"FastForwardDamageOverTime")
+    mute(s,c.hunger,"DoDelta",0)
+    mute(s,c.health,"DoDelta",0)
+    freezeMeal(p,s,c.temperature)
+    freezeEffects(p,s)
+    freezeItems(p,s,c.inventory,{})
+end
+
 local function enter(p,t)
     local c = p.components
     local x,y,z = p.Transform:GetWorldPosition()
     serial = serial+1
     local s = {x=x,y=y,z=z,target=t,free=t==nil,serial=serial,started=G.GetTime(),tags={},undo={},scan=G.GetTime()+.5,
-        controller=c.playercontroller,health=c.health,hunger=c.hunger}
+        controller=c.playercontroller,health=c.health,hunger=c.hunger,
+        sanity=c.sanity,temperature=c.temperature,moisture=c.moisture,wereness=c.wereness,oldager=c.oldager}
     sessions[p] = s
     -- Hooks may synchronously dispatch death, despawn or a warning.
     -- Never continue mutating a player after stop() has already restored it.
@@ -613,16 +977,8 @@ local function enter(p,t)
             if sessions[p]~=s then return end
         end
     end
-    if c.hunger and not c.hunger:IsPaused() then
-        s.paused=true
-        c.hunger:Pause()
-        if sessions[p]~=s then return end
-    end
-    if not c.health.invincible then
-        s.protected=true
-        c.health:SetInvincible(true)
-        if sessions[p]~=s then return end
-    end
+    freezePlayer(p,s)
+    if sessions[p]~=s then return end
     s.hidden=true
     p:Hide()
     if sessions[p]~=s then return end
@@ -633,6 +989,16 @@ local function enter(p,t)
     if sessions[p]~=s then return end
     local task = p:DoPeriodicTask(.1,function(inst)
         if sessions[inst]==s then tick(inst) end
+        if sessions[inst]==s and (not s.retrySight or G.GetTime()>=s.retrySight) then
+            local ok,err=G.pcall(sampleSight,inst,s)
+            if ok then
+                s.retrySight=nil
+            else
+                if not s.retrySight then G.print("[PureSpectator] vision unavailable",err) end
+                s.retrySight=G.GetTime()+1
+                s.sightStamp=nil
+            end
+        end
     end)
     if sessions[p]~=s then task:Cancel() return end
     s.task=task
@@ -783,7 +1149,9 @@ AddPlayerPostInit(function(p)
     p.GetSaveRecord = function(inst,...)
         -- A component save hook may end observation after coordinates were captured.
         local s = sessions[inst]
+        local moon=s and pendingMoon(inst,s)
         local record,refs = save(inst,...)
+        if moon and record.data then record.data.fullmoontriggered=nil end
         s = s or sessions[inst]
         if s then
             record.x,record.y,record.z = returnPoint(s)
@@ -809,10 +1177,11 @@ AddPlayerPostInit(function(p)
     p:ListenForEvent("death",died)
     p:ListenForEvent("ms_becameghost",died)
     p:ListenForEvent("onremove",function(inst)
-        -- Removal can bypass OnDespawn. Do not touch components during teardown.
+        -- Removal can bypass OnDespawn. Retire hooks without returning the player.
         inst._pss_departed=true
         local s=sessions[inst]
         sessions[inst]=nil
+        if s then s.closed=true releaseChanges(s) end
         policy.forget(inst)
         if s and s.task then G.pcall(s.task.Cancel,s.task) end
     end)
@@ -903,6 +1272,10 @@ AddModRPCHandler(ns,"panel",function(p,op,id,version)
     local v=find(id)
     if (op=="save" and policy.configure(p,version,id))
         or (op=="reset" and policy.restoreDefaults(p,version)) then
+        if version==policy.version() then
+            notice(p,"设置未变化")
+            return snapshot(p,nil,now)
+        end
         for _,player in G.ipairs(G.AllPlayers) do
             local s=sessions[player]
             if s then

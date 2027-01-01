@@ -6,12 +6,18 @@ function AddClientModRPCHandler() end
 local request,init,state,panel,worldInit
 local config={admins=false}
 function GetModConfigData(k) return config[k] end
-local move,now=nil,1
-function AddModRPCHandler(_,k,fn) if k=="move" then move=fn elseif k=="panel" then panel=fn else request=fn end end
+local sight
+local rawMove,now=nil,1
+function AddModRPCHandler(_,k,fn) if k=="sight" then sight=fn elseif k=="move" then rawMove=fn elseif k=="panel" then panel=fn else request=fn end end
 function AddPlayerPostInit(fn) init=fn end
 function GetClientModRPC() return 1 end
 local stamp
-function SendModRPCToClient(_,who,id,_,_,_,token) state=id stamp=token end
+local revisions={}
+function SendModRPCToClient(_,who,id,_,_,_,token)
+    state=id stamp=token
+    if token then revisions[who]=token end
+end
+local function move(p,x,z,percent) rawMove(p,x,z,percent,revisions[p.userid]) end
 function modimport(file) if file=="policy.lua" then worldInit=nil dofile("server/"..file) end end
 function AddPrefabPostInit(name,fn)
     assert(name=="world")
@@ -34,7 +40,7 @@ local function player(id,x)
         HasTag=function(s,k) return s[k] end,AddTag=function(s,k) s[k]=true end,
         RemoveTag=function(s,k) s[k]=nil end,events={},ListenForEvent=function(s,k,f) s.events[k]=f end,
         OnDespawn=noop,Hide=noop,Show=noop,GetSaveRecord=function(s,hook)
-            local record={x=s.x,puid=1}
+            local record={x=s.x,puid=1,data={fullmoontriggered=s.fullmoontriggered}}
             if type(hook)=="function" then hook() end
             return record,"refs"
         end}
@@ -47,8 +53,9 @@ local function player(id,x)
     init(p)
     return p
 end
+if ...=="vision" then return player,request,sight,function(dt) now=now+dt end end
 if ...=="benchmark" then
-    return player,request,panel,function(dt) now=now+dt end,move
+    return player,request,panel,function(dt) now=now+dt end,rawMove
 end
 local a,b,c=player("a",0),player("b",500),player("c",100)
 AllPlayers={c,a,b}
@@ -642,4 +649,239 @@ do
     read(viewer,"vitals",token,7)
     assert(not packet and calls==1)
     print("PASS private target stats, missing component, server throttling, identity and permission checks")
+end
+
+do
+    local make,act,report,advance=assert(loadfile("tests/server-state.lua"))("vision")
+    local viewer,t=make("v",0),make("t",100)
+    AllPlayers={viewer,t}
+    t.components.playervision={HasNightVision=no,HasGoggleVision=yes}
+    local token,mask,count=nil,nil,0
+    function GetClientModRPC(_,method) return method end
+    function SendModRPCToClient(method,who,a,b)
+        if method=="askSight" then assert(who=="t") token=a end
+        if method=="sight" then assert(who=="v") mask=b count=count+1 end
+    end
+    act(viewer,"watch","t") viewer:update()
+    assert(token and mask==2)
+    report(viewer,token,3)
+    report(t,token+1,3)
+    report(t,token,4)
+    advance(.3) viewer:update()
+    assert(count==1)
+    report(t,token,0)
+    report(t,token,3)
+    advance(.3) viewer:update()
+    assert(mask==0 and count==2)
+    advance(2.1) viewer:update()
+    assert(mask==2 and count==3)
+    print("PASS target-only visual flags, replay, expiry and server fallback")
+end
+
+do
+    local make,act,_,advance,drive=assert(loadfile("tests/server-state.lua"))("benchmark")
+    local version
+    function SendModRPCToClient(_,_,_,_,_,_,token) if token then version=token end end
+    local me=make("me",0)
+    AllPlayers={me}
+    local c=me.components
+    local function delta() return 7 end
+    for _,key in ipairs({"health","hunger","sanity","temperature","moisture"}) do
+        c[key]=c[key] or {}
+        c[key].DoDelta=delta
+    end
+    local holder=me
+    local fruit={components={inventoryitem={GetGrandOwner=function() return holder end},
+        perishable={CalcModifier_Internal=delta},fueled={DoDelta=delta}}}
+    local pack={components={container={ForEachItem=function(_,fn) fn(fruit) end}}}
+    c.inventory.ForEachItem=function(_,fn) fn(pack) fn(fruit) end
+    act(me,"free")
+    assert(me.update and c.temperature:DoDelta()==0 and c.health:DoDelta()==0)
+    assert(fruit.components.perishable:CalcModifier_Internal()==0)
+    assert(fruit.components.fueled:DoDelta()==0)
+    holder=nil assert(fruit.components.fueled:DoDelta()==7)
+    assert(fruit.components.perishable:CalcModifier_Internal()==7)
+    holder=me
+    assert(fruit.components.perishable:CalcModifier_Internal()==0)
+    drive(me,1,0,101,version) drive(me,1,0,0/0,version) assert(me.x==0)
+    drive(me,1,0,50,version) assert(math.abs(me.x-.33)<.001)
+    advance(.2) drive(me,1,0,100,version) assert(math.abs(me.x-1.33)<.001)
+    act(me,"exit")
+    assert(fruit.components.perishable.CalcModifier_Internal==delta)
+    for _,key in ipairs({"health","hunger","sanity","temperature","moisture"}) do assert(c[key].DoDelta==delta) end
+    print("PASS scaled movement, owned item decay and stat restoration")
+end
+
+do
+    local make,act=assert(loadfile("tests/server-state.lua"))("benchmark")
+    local p=make("removed",0)
+    AllPlayers={p}
+    local function original() return 1 end
+    local c={inventoryitem={GetGrandOwner=function() return p end},
+        perishable={CalcModifier_Internal=original},armor={TakeDamage=original}}
+    p.components.inventory.ForEachItem=function(_,fn) fn({components=c}) end
+    act(p,"free")
+    assert(c.perishable:CalcModifier_Internal()==0)
+    local wrapped=c.armor.TakeDamage
+    local function other(self) return wrapped(self)+1 end
+    c.armor.TakeDamage=other
+    assert(c.armor:TakeDamage()==1)
+    p.events.onremove(p)
+    assert(c.armor:TakeDamage()==2)
+    assert(c.perishable.CalcModifier_Internal==original and c.armor.TakeDamage==other)
+    print("PASS removal releases item guards without overwriting newer methods")
+end
+
+do
+    local make,act=assert(loadfile("tests/server-state.lua"))("benchmark")
+    local p=make("interrupt",0)
+    AllPlayers={p}
+    local map={enabled=true,EnableUpdate=function(self,on) self.enabled=on end}
+    p.player_classified={MapExplorer=map}
+    local function decay() return 1 end
+    local item={components={inventoryitem={GetGrandOwner=function() return p end},perishable={CalcModifier_Internal=decay}}}
+    p.components.inventory.ForEachItem=function(_,fn) p.events.houndwarning(p) fn(item) end
+    act(p,"free")
+    assert(not p.update and map.enabled and item.components.perishable.CalcModifier_Internal==decay)
+    print("PASS interrupted inventory traversal cannot restart isolation")
+end
+
+for _,reverse in ipairs({false,true}) do
+    local make,act=assert(loadfile("tests/server-state.lua"))("benchmark")
+    local p,q=make("a",0),make("b",100)
+    AllPlayers={p,q}
+    local holder=p
+    local function decay() return 1 end
+    local f={CalcModifier_Internal=decay}
+    local item={components={inventoryitem={GetGrandOwner=function() return holder end},perishable=f}}
+    p.components.inventory.ForEachItem=function(_,fn) fn(item) end
+    q.components.inventory.ForEachItem=p.components.inventory.ForEachItem
+    act(p,"free") holder=q
+    assert(f:CalcModifier_Internal()==1)
+    act(q,"free") assert(f:CalcModifier_Internal()==0)
+    act(reverse and q or p,"exit")
+    assert(f:CalcModifier_Internal()==(reverse and 1 or 0))
+    act(reverse and p or q,"exit")
+    assert(f.CalcModifier_Internal==decay)
+    print("PASS shared item guard released in either order",reverse)
+end
+
+do
+    local make,act,_,advance=assert(loadfile("tests/server-state.lua"))("vision")
+    local p,t,u=make("p",0),make("t",100),make("u",200)
+    AllPlayers={p,t,u}
+    local bad,mask,calls=true,nil,0
+    function GetClientModRPC(_,method) return method end
+    function SendModRPCToClient(m,who,token,bits) if m=="sight" then mask=bits end end
+    t.components.playervision={HasNightVision=function() calls=calls+1 if bad then error("temporary") end return true end,HasGoggleVision=no}
+    u.components.playervision={HasNightVision=no,HasGoggleVision=yes}
+    act(p,"watch","t") p:update()
+    bad=false advance(.4) p:update() assert(calls==1)
+    advance(1) p:update() assert(mask==1)
+    bad=true advance(1) p:update()
+    advance(.3) act(p,"watch","u") p:update() assert(mask==2)
+    print("PASS sight retries and bypasses previous target cooldown")
+end
+
+do
+    local make,act,_,advance,drive=assert(loadfile("tests/server-state.lua"))("benchmark")
+    local p,t,u=make("p",0),make("t",100),make("u",200)
+    AllPlayers={p,t,u}
+    local rev
+    function SendModRPCToClient(_,_,_,_,_,_,token) if token then rev=token end end
+    act(p,"watch","t") local first=assert(rev)
+    advance(1) act(p,"watch","u") local second=assert(rev)
+    drive(p,1,0,100,first) drive(p,1,0,100)
+    assert(p.x==200 and rev==second)
+    drive(p,1,0,100,second) assert(p.x>200 and rev~=second)
+    local x=p.x
+    advance(.1) drive(p,1,0,100,second) assert(p.x>x)
+    advance(.1) drive(p,1,0,100,rev) x=p.x
+    advance(.1) drive(p,1,0,100,second) assert(p.x==x)
+    advance(1) act(p,"watch","t")
+    local previous=rev
+    advance(.1) drive(p,1,0,100,previous)
+    assert(rev~=previous)
+    x=p.x
+    advance(1.1) drive(p,1,0,100,previous) assert(p.x==x)
+    drive(p,1,0,100,rev) assert(p.x>x)
+    print("PASS stale moves ignored without dropping in-flight free movement")
+end
+
+do
+    local make,act,report,advance=assert(loadfile("tests/server-state.lua"))("vision")
+    local p,t=make("v",0),make("t",90)
+    AllPlayers={p,t}
+    local mask,token,reads,sends=nil,nil,0,0
+    function GetClientModRPC(_,k) return k end
+    function SendModRPCToClient(k,who,a,b)
+        if k=="askSight" then token=a elseif k=="sight" then mask=b sends=sends+1 end
+    end
+    t.entity.IsVisible=function() reads=reads+1 return true end
+    t.components.playervision={HasNightVision=yes,HasGoggleVision=yes}
+    act(p,"watch","t") reads=0 p:update()
+    assert(reads==1 and mask==3)
+    local old=token
+    t.components.playervision=nil
+    p:update() p:update() assert(mask==0 and sends==2)
+    t.components.playervision={HasNightVision=no,HasGoggleVision=yes}
+    advance(.4) p:update() assert(token~=old and mask==2)
+    report(t,old,3) advance(.4) p:update() assert(mask==2)
+    print("PASS single visibility read and fresh vision after replacement")
+end
+for _,key in ipairs({"sanity","temperature","moisture"}) do
+    local make,act=assert(loadfile("tests/server-state.lua"))("benchmark")
+    local p=make("v",0)
+    AllPlayers={p}
+    local old={DoDelta=yes}
+    p.components[key]=old
+    act(p,"free")
+    p.components[key]={DoDelta=no}
+    p:update()
+    assert(not p.update and old.DoDelta==yes and p.components[key].DoDelta==no)
+end
+print("PASS replaced stat components end observation without overwriting replacements")
+
+do
+    local make,act,read,advance=assert(loadfile("tests/server-state.lua"))("benchmark")
+    local p,t=make("v",0),make("host",90)
+    AllPlayers={p,t}
+    TheNet={GetClientTableForUser=function(_,id) return {admin=id=="host"} end}
+    TheWorld.HasTag=no
+    json={encode=function() return "" end}
+    local states=0
+    function GetClientModRPC(_,k) return k end
+    function SendModRPCToClient(k) if k=="state" then states=states+1 end end
+    act(p,"watch","host")
+    local before=PSSPolicy.version()
+    read(t,"save",PSSPolicy.pack(PSSPolicy.rules),before)
+    advance(1) read(t,"reset","",before)
+    assert(states==1 and PSSPolicy.version()==before)
+    print("PASS unchanged save and reset preserve viewer session")
+end
+
+do
+    local make,act,report,advance=assert(loadfile("tests/server-state.lua"))("vision")
+    local p,t=make("v",0),make("t",90)
+    AllPlayers={p,t}
+    local token,mask,fail,attempts=nil,nil,false,0
+    function GetClientModRPC(_,k) return k end
+    function SendModRPCToClient(k,who,a,b)
+        if k=="askSight" then
+            attempts=attempts+1
+            token=a
+            if fail then error("query unavailable") end
+        elseif k=="sight" then mask=b end
+    end
+    t.components.playervision={HasNightVision=no,HasGoggleVision=no}
+    act(p,"watch","t") p:update()
+    report(t,token,3)
+    advance(.4) p:update() assert(mask==3)
+    fail=true
+    for i=1,4 do advance(1.1) p:update() report(t,token,3) end
+    assert(mask==0 and attempts==5)
+    fail=false
+    advance(1.1) p:update() report(t,token,1)
+    advance(.4) p:update() assert(mask==1)
+    print("PASS failed sight queries expire, reject unsent tokens and recover")
 end

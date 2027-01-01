@@ -11,6 +11,8 @@ Run from the repository root. These tests use simulated game objects.
 ```sh
 luac5.1 -p server/*.lua
 lua5.1 tests/server-state.lua
+lua5.1 experiments/vision-layers-test.lua
+lua5.1 experiments/character-clocks-test.lua
 lua5.1 tests/server-camera.lua
 lua5.1 tests/server-panel.lua
 lua5.1 tests/server-config.lua
@@ -24,6 +26,8 @@ lua5.1 tests/nearby-focus.lua
 lua5.1 tests/bookmark.lua
 lua5.1 tests/server-domain.lua
 lua5.1 tests/server-cleanup.lua
+lua5.1 tests/server-effects.lua
+lua5.1 tests/server-character.lua
 lua5.1 tests/server-reconnect.lua
 lua5.1 tests/server-retention.lua
 lua5.1 tests/upgrade-policy.lua server/policy.lua
@@ -57,3 +61,7 @@ Run `lua5.1 tests/soak-run.lua mixed fast 10` to simulate ten hours with one Lua
 The optional [Workshop compatibility probe](docs/workshop-compatibility.md) uses a disposable offline world and requires a local game installation. CI checks its Lua syntax only. Keep saves, third-party mods and raw logs out of Git.
 
 [热门模组共存测试](docs/workshop-compatibility.md)需要本地游戏和隔离离线存档。CI 只检查脚本语法。请勿提交存档、第三方模组或原始日志。
+
+The [effect lifetime probe](tests/integration/effect-lifetimes.lua) needs the simulation clock to run. Use a fresh loopback-only offline shard named `PureSpectator_Local_Test`, with no clients, `pause_when_empty = false`, and `admins=false` in Pure Spectator. Load either Uncompromising Mode or Legion by itself alongside Pure Spectator. Copy the probe to `mods/effect-lifetimes.lua` outside the mod package. Once the world has loaded, run `kleiloadlua("../mods/effect-lifetimes.lua")()` once in the server console. Wait for `PSS result true nil 0` before discarding the world.
+
+[增益计时测试](tests/integration/effect-lifetimes.lua)需要游戏时钟运行。新建仅绑定回环地址的离线地表服 `PureSpectator_Local_Test`，保持无人连接，设置 `pause_when_empty = false`，观战权限设为 `admins=false`。每轮只搭配《永不妥协》或《棱镜》中的一款。把脚本放在模组包外的 `mods/effect-lifetimes.lua`，世界加载后在专服控制台执行一次上面的命令。确认最终输出 `PSS result true nil 0`，然后丢弃这份测试存档。

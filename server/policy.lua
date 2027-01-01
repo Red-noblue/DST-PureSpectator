@@ -109,6 +109,14 @@ local function pack(draft)
     end
     return G.table.concat(chars)
 end
+local function applyRules(values)
+    local changed=false
+    for k,v in G.pairs(values) do
+        if rules[k]~=v then rules[k],changed=v,true end
+    end
+    if changed then revision=revision+1 end
+    return true
+end
 local function configure(actor,version,token)
     if rank(actor)~=2 or version~=revision or G.type(token)~="string" or #token~=#fields then return false end
     local draft={}
@@ -117,15 +125,11 @@ local function configure(actor,version,token)
         if v==nil then return false end
         draft[key]=v
     end
-    for k,v in G.pairs(draft) do rules[k]=v end
-    revision = revision+1
-    return true
+    return applyRules(draft)
 end
 local function restoreDefaults(actor,version)
     if rank(actor)~=2 or version~=revision then return false end
-    for k,v in G.pairs(defaults) do rules[k]=v end
-    revision=revision+1
-    return true
+    return applyRules(defaults)
 end
 -- Session clocks advance locally. Everything else displayed in a row, and
 -- the revision guarding settings edits, must match before skipping a redraw.
@@ -141,6 +145,14 @@ local function samePanel(old,data)
     return true
 end
 
-PSSPolicy = {panelAccess=panelAccess,samePanel=samePanel,restoreDefaults=restoreDefaults,fields=fields,pack=pack,rank=rank, can=can, grant=grant, change=change, configure=configure,
+-- The two client/server sight flags share one bounded integer on the wire.
+local function packSight(night,goggles)
+    return (night and 1 or 0)+(goggles and 2 or 0)
+end
+local function unpackSight(bits)
+    if G.type(bits)~="number" or bits%1~=0 or bits<0 or bits>3 then return end
+    return bits%2==1,bits>=2
+end
+PSSPolicy = {packSight=packSight,unpackSight=unpackSight,panelAccess=panelAccess,samePanel=samePanel,restoreDefaults=restoreDefaults,fields=fields,pack=pack,rank=rank, can=can, grant=grant, change=change, configure=configure,
     rules=rules, defaults=defaults, choices=choices, version=function() return revision end,
     forget=function(p) temporary[p]=nil end}

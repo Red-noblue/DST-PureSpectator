@@ -95,12 +95,12 @@ p.x=110
 local steps=0
 while p.x>10.01 and steps<110 do
     advance(.1)
-    move(p,-1,0)
+    move(p,-1,0,100,stamp)
     steps=steps+1
 end
 assert(steps==101 and math.abs(p.x-10)<1)
 PSSPolicy.rules.access="admin"
-move(p,1,0)
+move(p,1,0,100,stamp)
 assert(not p.update and p.x==10,"revoked movement must restore immediately")
 print("PASS mark reuse, overwrite, old requests, return after revocation and free travel comparison")
 

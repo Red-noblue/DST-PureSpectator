@@ -1,6 +1,23 @@
 # Changelog · 更新记录
 
-## 0.8.0-rc1 · Local candidate · 本地候选版
+## 0.8.1-dev.1 · Public Beta · 公开测试版
+
+请先备份世界。沿用原工坊条目，玩家、房主和所有分片应同时更新。观战请求格式有变化，请勿混用旧版。
+
+- **看得清。** 「原生视野」按正在跟随的队友获取夜视状态。自由观战时使用现场光照。「完全视野」可调亮度，减少部分风暴遮挡和雨雪粒子，不改变服务器天气。切回游戏后恢复自身仍有效的视野效果。
+- **操作更稳。** 聊天出现和淡出不移动操作栏。用「移位」切换上下停靠，「设置」可调整自由移动速度和亮度。按住移动键离开跟随时不再因服务器确认而中断移动。切换视野保留目标状态卡。
+- **归位后继续。** 入场和保存中途退出时，属性、物品和增益按同一流程恢复。已有的食物冷热效果、夜视果实、受支持的增益、伍迪变身值和旺达的年龄与待结算伤害或治疗暂停。随身热食在持有期间保温。原有的暂停、替换或移除仍由游戏处理。个人生存时间和世界时间照常推进。
+- **多人和模组兼容。** 切换目标后忽略旧移动请求。管理权限变更后回到名单首页。单独识别已验证的第三方效果计时器，保留技能冷却和无关任务。详见[冻结与兼容范围](docs/vision-layers.md#角色状态冻结专项)。
+- **从 GitHub Beta 1 升级。** 本版也包含工坊 RC1 的六人名单、收藏、最近跟随、昵称搜索和「生物与船」入口。
+
+Back up the world and update clients, host and shards together. Older clients use different spectator messages.
+
+- Native vision follows a teammate’s night vision. Full vision adds brightness control and reduces selected weather effects locally.
+- Chat leaves the toolbar in place. Dock it manually and use Settings for brightness and roaming speed.
+- Existing meal effects and supported buffs resume after spectating. Carried hot food stays warm. Woodie’s form meter and Wanda’s age and queued damage or healing pause. Personal survival time, world time and unrelated cooldowns still run.
+- This build includes the Workshop RC1 roster with six teammates per page, favourites and name search.
+
+## 0.8.0-rc1 · Workshop candidate · 工坊候选版
 
 - Show up to six players per page with smaller portraits. 玩家名单改为三列两行，末行居中，生物与船仍在观战浮条中选择。
 - Simplify the roster, allow editing a search and combine creature and boat selection. 普通玩家直达名单，支持修改搜索词，统一生物与船入口，展开时固定退出位置。
