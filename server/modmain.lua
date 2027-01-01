@@ -305,52 +305,106 @@ local function holdEffect(s,obj,owned,save,finish)
     end)
 end
 
+-- Ordinary food and healing effects share two expiry names across mods.
+-- Only opt in to nonstandard names when we know the attached prefab too.
+-- A single timer could otherwise be a cooldown, an explosion or a pulse.
+local customExpiry={
+    umdebuff_moonburn="moonburnduration",
+    umdebuff_pyre_toxin="pyretoxinduration",
+    walterbonus_buff="walterbonus_timer",
+    shockstundebuff="stunover",
+    shockstundebuffimmunity="immunityover",
+    wixie_stinkdebuff="stinkyover",
+}
+
+-- Timer:LongUpdate calls SetTimeLeft even on paused timers. Shield only
+-- the slots we paused, only during that call. An explicit refresh outside
+-- a time skip must still take effect, including on the same timer object.
+local function protectTimeSkips(s,timer,slots)
+    local update,set=timer.LongUpdate,timer.SetTimeLeft
+    if not update or not set then return end
+    local depth=0
+    local function hook(key,fn)
+        local raw=G.rawget(timer,key)
+        return install(s,s.effectUndo,timer,key,fn,function()
+            slots=nil
+            if timer[key]==fn then timer[key]=raw end
+        end)
+    end
+    local function finish(ok,...)
+        depth=depth-1
+        if not ok then G.error((...)) end
+        return ...
+    end
+    hook("SetTimeLeft",function(self,name,...)
+        if depth>0 and slots and slots[name] and slots[name]() then return end
+        return set(self,name,...)
+    end)
+    hook("LongUpdate",function(self,...)
+        if not slots then return update(self,...) end
+        depth=depth+1
+        return finish(G.pcall(update,self,...))
+    end)
+end
+
+local function freezeTimer(s,buff,timer,key)
+    local slot=timer.timers[key]
+    if not slot or slot.paused then return end
+    local paused=false
+    local function held()
+        return paused and buff:IsValid() and buff.components.timer==timer
+            and timer.timers[key]==slot and slot.paused
+    end
+    local function save(_,data)
+        local saved=data and data.timers and data.timers[key]
+        if saved and timer.timers[key]==slot then saved.paused=false end
+    end
+    local function resume() timer:ResumeTimer(key) end
+    if not holdEffect(s,timer,held,save,resume) or timer.timers[key]~=slot or slot.paused then return end
+    paused=true
+    timer:PauseTimer(key)
+    if not held() then return end
+    if s.closed then resume() else return held end
+end
+
+local function freezeEffect(p,s,debuffs,name,buff)
+    if not buff or buff==p or not buff.components then return end
+    local attached,timer=buff.components.debuff,buff.components.timer
+    if attached and attached.target and attached.target~=p then return end
+    if (buff.prefab=="nightvision_buff" or buff.prefab=="ghostvision_buff")
+        and buff.task and buff.task.Cancel and buff.OnSave and buff.OnLoad then
+        -- Let the original loader recreate its private expiry callback.
+        local task=buff.task
+        local left=G.GetTaskRemaining(task)
+        if not left or left<=0 then return end
+        local function owned()
+            return buff:IsValid() and not buff.task and debuffs:GetDebuff(name)==buff
+        end
+        local function save(_,_,record)
+            if record and record.remaining==nil then record.remaining=left end
+        end
+        local function resume() buff:OnLoad({remaining=left}) end
+        if holdEffect(s,buff,owned,save,resume) and buff.task==task then
+            buff.task=nil
+            task:Cancel()
+        end
+    elseif timer and timer~=p.components.timer and (not timer.inst or timer.inst==buff)
+        and timer.timers and timer.OnSave and timer.PauseTimer and timer.ResumeTimer then
+        local slots={}
+        for _,key in G.ipairs({"buffover","regenover",customExpiry[buff.prefab]}) do
+            if s.closed then return end
+            slots[key]=freezeTimer(s,buff,timer,key)
+        end
+        if not s.closed and G.next(slots) then protectTimeSkips(s,timer,slots) end
+    end
+end
+
 local function freezeEffects(p,s)
     local debuffs=p.components.debuffable
     if not debuffs or not debuffs.debuffs then return end
     for name,entry in G.pairs(debuffs.debuffs) do
         if sessions[p]~=s then return end
-        local buff=entry.inst
-        local timer=buff and buff.components and buff.components.timer
-        if buff and (buff.prefab=="nightvision_buff" or buff.prefab=="ghostvision_buff")
-            and buff.task and buff.task.Cancel and buff.OnSave and buff.OnLoad then
-            -- These two native effects use a one-shot task. Let their own
-            -- loader recreate its private expiry callback on return.
-            local left=G.GetTaskRemaining(buff.task)
-            if left and left>0 then
-                local function owned()
-                    return buff:IsValid() and not buff.task and debuffs:GetDebuff(name)==buff
-                end
-                local task=buff.task
-                if holdEffect(s,buff,owned,function(_,_,record)
-                    if record and record.remaining==nil then record.remaining=left end
-                end,function()
-                    buff:OnLoad({remaining=left})
-                end) and buff.task==task then
-                    buff.task=nil
-                    task:Cancel()
-                end
-            end
-        elseif timer and timer.timers and timer.OnSave and timer.PauseTimer and timer.ResumeTimer then
-            for _,key in G.ipairs({"buffover","regenover"}) do
-                if s.closed then return end
-                local slot=timer.timers[key]
-                if slot and not slot.paused then
-                    local function held()
-                        return buff:IsValid() and buff.components.timer==timer and timer.timers[key]==slot and slot.paused
-                    end
-                    if holdEffect(s,timer,held,function(_,data)
-                        local saved=data and data.timers and data.timers[key]
-                        if saved then saved.paused=false end
-                    end,function()
-                        timer:ResumeTimer(key)
-                    end) and timer.timers[key]==slot and not slot.paused then
-                        timer:PauseTimer(key)
-                        if s.closed and held() then timer:ResumeTimer(key) end
-                    end
-                end
-            end
-        end
+        freezeEffect(p,s,debuffs,name,entry.inst)
     end
 end
 

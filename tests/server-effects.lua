@@ -125,3 +125,122 @@ do
     assert(not p.update and b.task and not b.task.cancelled and b.task.left==30)
     print("PASS cancelling night vision cannot erase the replacement installed on exit")
 end
+
+-- Only the expiration event on the attached effect belongs to this pause.
+-- The same name on a player, an unrelated prefab or a different target is
+-- not enough to identify an effect.
+for _,case in ipairs({
+    {"umdebuff_moonburn","moonburnduration"},
+    {"umdebuff_pyre_toxin","pyretoxinduration"},
+    {"walterbonus_buff","walterbonus_timer"},
+    {"shockstundebuff","stunover"},
+    {"shockstundebuffimmunity","immunityover"},
+    {"wixie_stinkdebuff","stinkyover"},
+}) do
+    local p,b,t,d=fixture()
+    local name,key=case[1],case[2]
+    local buff=d:GetDebuff("buff_attack")
+    buff.prefab=name
+    buff.components.debuff={target=p}
+    t.inst=buff
+    t.timers={[key]={paused=false},cooldown={paused=false},explode={paused=false}}
+    request(p,"free")
+    assert(p.update and t.timers[key].paused,name)
+    assert(not t.timers.cooldown.paused and not t.timers.explode.paused)
+    assert(not t:OnSave().timers[key].paused)
+    request(p,"exit")
+    assert(not t.timers[key].paused)
+end
+print("PASS verified attached custom lifetimes pause without freezing cooldowns or unrelated events")
+
+for _,foreign in ipairs({"player","timer","target","unrelated","self"}) do
+    local p,b,t,d=fixture()
+    local buff=d:GetDebuff("buff_attack")
+    t.inst=buff
+    buff.prefab="umdebuff_moonburn"
+    buff.components.debuff={target=p}
+    if foreign=="player" then p.components.timer=t
+    elseif foreign=="timer" then t.inst={}
+    elseif foreign=="target" then buff.components.debuff.target={}
+    elseif foreign=="self" then
+        d.debuffs.buff_attack.inst=p
+        p.components.timer=t
+        t.inst=p
+    else
+        buff.prefab="another_mod"
+        t.timers={moonburnduration={paused=false}}
+    end
+    request(p,"free")
+    assert(p.update)
+    for key,slot in pairs(t.timers) do
+        if key~="regenover" then assert(not slot.paused,foreign) end
+    end
+    request(p,"exit")
+end
+print("PASS effect aliases do not pause player, foreign or unrelated timers")
+
+do
+    local p,b,t=fixture()
+    t.timers.buffover.timeleft=30
+    t.timers.other.timeleft=80
+    t.timers.regenover.timeleft=90
+    function t:GetTimeLeft(name) return self.timers[name].timeleft end
+    function t:SetTimeLeft(name,left) self.timers[name].timeleft=math.max(left,0) end
+    -- The native timer advances even a paused slot during a time skip.
+    function t:LongUpdate(dt)
+        for name in pairs(self.timers) do self:SetTimeLeft(name,self:GetTimeLeft(name)-dt) end
+    end
+    local update=t.LongUpdate
+    request(p,"free")
+    t:LongUpdate(40)
+    assert(t:GetTimeLeft("buffover")==30 and t:GetTimeLeft("other")==40,"skip consumed a frozen buff")
+    assert(t.timers.regenover.paused and t:GetTimeLeft("regenover")==50,"changed someone else's pause")
+    t:SetTimeLeft("buffover",45)
+    t:LongUpdate(10)
+    request(p,"exit")
+    assert(t.LongUpdate==update and not t.timers.buffover.paused and t:GetTimeLeft("buffover")==45)
+    t:LongUpdate(5)
+    assert(t:GetTimeLeft("buffover")==40)
+    print("PASS native time skips spare only held slots and keep explicit duration changes")
+end
+
+do
+    local p,b,t=fixture()
+    local calls=0
+    function t:SetTimeLeft(name,value) self.timers[name].timeleft=value end
+    function t:LongUpdate(dt)
+        calls=calls+1
+        if calls==1 then error("third-party time skip error") end
+        self:SetTimeLeft("buffover",0)
+        return "continued"
+    end
+    request(p,"free")
+    assert(not pcall(t.LongUpdate,t,60))
+    t:SetTimeLeft("buffover",70)
+    assert(t.timers.buffover.timeleft==70,"stale skip after error")
+    local skip=t.LongUpdate
+    local function later(self,dt) return skip(self,dt) end
+    t.LongUpdate=later
+    t.timers.buffover={paused=true,timeleft=35}
+    assert(t:LongUpdate(1)=="continued" and t.timers.buffover.timeleft==0,"replacement timer blocked")
+    request(p,"exit")
+    assert(t.timers.buffover.paused and t.LongUpdate==later)
+    assert(t:LongUpdate(2)=="continued")
+    print("PASS failed skips, replaced slots and later hooks stay independent")
+end
+
+-- If another save hook replaces a paused slot before serializing it, the
+-- replacement's own pause must not be converted to a running countdown.
+do
+    local p,b,t=fixture()
+    local save=t.OnSave
+    function t:OnSave()
+        self.timers.buffover={paused=true,timeleft=90}
+        return save(self)
+    end
+    request(p,"free")
+    assert(t:OnSave().timers.buffover.paused,"a replaced timer lost its saved pause")
+    request(p,"exit")
+    assert(t.timers.buffover.paused)
+    print("PASS a replacement made inside a save hook retains its own paused state")
+end
