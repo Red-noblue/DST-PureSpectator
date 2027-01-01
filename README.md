@@ -31,19 +31,21 @@ The in-game buttons are in Chinese. Here's what to look for.
 ## Gameplay GIFs
 
 <details>
-<summary><strong>01–03　Following a friend</strong> · Whose health am I seeing?</summary>
+<summary><strong>01–03　Following a friend and using cinema mode</strong> · How do I get my HUD back?</summary>
 
-**01　Read your friend's stats.** The numbers below the name at the top belong to the player you're watching. The three meters in the upper right are yours. The host needs to enable **Target stats** first.
+**01　Check your friend's stats.** If the host allows it, click **目标状态** (target stats). The three meters in the upper right are still yours. Click **收起状态** (hide stats) to keep watching without the numbers.
 
-<img src="assets/demos/01-follow.gif" width="640" loading="lazy" alt="The camera follows a teammate. A gold box highlights their name, then their health, hunger and sanity.">
+<img src="assets/demos/01-follow.gif" width="640" loading="lazy" alt="Health, hunger and sanity appear below the teammate's name. The camera keeps following them after the stats close.">
 
-**02　Pick a teammate.** Open **观战面板** and click **跟随** (follow) under a friend's name. The names in this clip are examples.
+**02　Pick a teammate.** Press **Tab**, open **观战面板** and click **跟随** (follow) under a friend's name. Their name appears at the top when the camera reaches them. The names in this clip are examples.
 
-<img src="assets/demos/02-players.gif" width="640" loading="lazy" alt="The highlight moves from a teammate's portrait and name to the Follow button below.">
+<img src="assets/demos/02-players.gif" width="640" loading="lazy" alt="Clicking Follow under a teammate's name switches the view to that player by the campfire.">
 
-**03　Hide the HUD.** Click **电影模式** (cinema). The camera keeps following your friend. Move the pointer to the top edge to bring the toolbar back.
+**03　Enter and leave cinema mode.** Click **电影模式** to hide the HUD. To bring it back, move your mouse to the top edge of the screen and click **标准界面** (standard HUD). The camera keeps following your friend.
 
-<img src="assets/demos/03-cinema.gif" width="640" loading="lazy" alt="The toolbar, inventory and status meters disappear while the camera stays on the same teammate.">
+<img src="assets/demos/03-cinema.gif" width="640" loading="lazy" alt="The inventory and meters disappear. Moving the pointer to the top reveals the toolbar. Clicking Standard HUD restores the interface while the same teammate stays in view.">
+
+Can't find the toolbar? Use **Tab → 观战面板 → 我的观战 → 恢复标准界面** (restore HUD). Choose **退出观战** (stop spectating) only when you want to return to your own character.
 
 </details>
 
@@ -54,26 +56,26 @@ The in-game buttons are in Chinese. Here's what to look for.
 
 <img src="assets/demos/04-night.gif" width="640" loading="lazy" alt="Night falls over camp. Your friend is still visible beside the fire.">
 
-**05　Switch to 完全视野** (full vision). Check the clock in the upper right. It's still night, and only your spectator view gets brighter.
+**05　See the path and switch back.** Click **原生视野** (natural vision) to brighten only your spectator view. Click the same button, now labelled **完全视野** (full vision), to switch back.
 
-<img src="assets/demos/05-full-vision.gif" width="640" loading="lazy" alt="The path and trees come into view at the same campsite when full vision turns on.">
+<img src="assets/demos/05-full-vision.gif" width="640" loading="lazy" alt="Full vision reveals the path and trees beyond the fire. Switching back to natural vision leaves the path dark again.">
 
-**06　Adjust the brightness.** Open **设置** (settings). The top slider controls brightness and the bottom one sets the camera speed in free view.
+**06　Adjust brightness and camera speed.** In full vision, open **设置** (settings). Drag the top slider for brightness and the bottom one for camera speed in free view. Click **关闭** (close) when you're done.
 
-<img src="assets/demos/06-settings.gif" width="640" loading="lazy" alt="The gold box highlights the brightness slider, then the camera speed slider.">
+<img src="assets/demos/06-settings.gif" width="640" loading="lazy" alt="Both sliders move left to lower brightness and camera speed. The scene stays dimmer after the settings close.">
 
 </details>
 
 <details>
 <summary><strong>07–09　Free view and exit</strong> · Can I follow a rabbit? How do I get back?</summary>
 
-**07　Follow a rabbit.** In free view, open **生物与船** (creatures and boats) and pick a nearby Rabbit or Chester. You control the camera while they go their own way.
+**07　Follow a rabbit.** In free view, open **生物与船** (creatures and boats) and pick a nearby rabbit. You frame the shot while the rabbit goes its own way. Click **解除跟随** (stop tracking) to return to free view.
 
-<img src="assets/demos/07-creatures.gif" width="640" loading="lazy" alt="The creatures and boats menu opens with a Rabbit and Chester available to follow.">
+<img src="assets/demos/07-creatures.gif" width="640" loading="lazy" alt="The camera follows the rabbit selected from the list. The toolbar shows free view again when tracking stops.">
 
-**08　Save up to three views.** Frame a shot, click **机位** (camera spots) and choose a slot. These bookmarks clear when you leave spectator mode.
+**08　Return to a saved shot.** In free view, click **机位 → 收藏 1** (save spot 1). Move the camera away, then click **机位 → 返回 1** (return to spot 1). You can save up to three spots. They clear when you stop spectating.
 
-<img src="assets/demos/08-bookmarks.gif" width="640" loading="lazy" alt="Opening the camera spots menu reveals three temporary bookmark slots.">
+<img src="assets/demos/08-bookmarks.gif" width="640" loading="lazy" alt="The camera moves away from the saved position. Clicking Return 1 brings it back and a message confirms the return.">
 
 **09　Take control again.** Click **退出观战** (exit). Here, the message **已返回原位** in the lower left confirms you're back at the portal.
 
