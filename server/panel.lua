@@ -675,17 +675,6 @@ local function showCinemaBar()
     return peek
 end
 
--- Read rendered lines, including wrapped text, without changing chat or its timer.
-local function chatEdge(queue)
-    if not queue.widget_rows or not queue.CalculateChatAlpha or not queue:IsVisible() then return end
-    for i=#queue.widget_rows,1,-1 do
-        local row=queue.widget_rows[i]
-        if row.history_index and queue:CalculateChatAlpha(row.history_index)>0 then
-            return row:GetWorldPosition().y+22*row:GetScale().y
-        end
-    end
-end
-
 local settings,slide
 local function dockPosition(widget,top,ready)
     if layout=="cinema" or not (bottom or drag) then return top end
@@ -715,22 +704,7 @@ local function dockPosition(widget,top,ready)
             elseif drag.moved then return y end
         end
     end
-    if not bottom then return top end
-    local controls=active and active.HUD and active.HUD.controls
-    local queue=controls and controls.networkchatqueue
-    if queue then
-        local ok,edge=G.pcall(chatEdge,queue)
-        if ok and edge then
-            local clearance=collapsed and 62 or fourRows and 146 or threeRows and 104 or 62
-            local raised=(edge-height)/scale+clearance
-            if raised>low then
-                -- Keep the viewed character unobstructed during bursts of chat.
-                if raised>-.58*height/scale then return top end
-                return raised
-            end
-        end
-    end
-    return low
+    return bottom and low or top
 end
 
 local function settingStrip(widget,y)

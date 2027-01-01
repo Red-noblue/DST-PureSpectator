@@ -26,7 +26,7 @@ The in-game panel uses Chinese labels. Here’s what to click.
 | --- | --- |
 | Watch a fight from the side | Use your movement keys to roam if allowed. Rotate and zoom as usual. Select **恢复跟随** to catch up. |
 | Record without the inventory bar | Choose **电影模式** to hide inventory, personal stats and crafting. Chat and names stay visible. Move the pointer to the top edge and choose **标准界面** to switch back. |
-| Make room on screen | Drag **移位** to dock the standard toolbar at the top or bottom. The game remembers your choice. Tap **收起** to collapse it. |
+| Make room on screen | Click or drag **移位** to dock the standard toolbar at the top or bottom. In the development build, chat messages leave it in place. The game remembers your choice. Tap **收起** to collapse it. |
 | Check a teammate’s health | Ask the host to enable **Target stats**, then select **目标状态** while following. Sharing defaults to off. Hosts can share health alone or include hunger and sanity. A red exclamation mark appears at 30% health or below. |
 | Watch at night | In this development build switch between Native and Full vision. Open Settings to adjust Full brightness (default 80%). Free movement can be set to 10–100% of the server speed in the same menu. |
 

@@ -610,16 +610,16 @@ local edgeY,alpha=150,1
 local line={history_index=1,GetWorldPosition=function() return {y=edgeY} end,GetScale=W.GetScale}
 c.networkchatqueue={widget_rows={line},IsVisible=yes,CalculateChatAlpha=function() return alpha end}
 dock.inst.refresh()
-assert(dock.y==-366 and saved=="bottom")
+assert(dock.y==-400 and saved=="bottom")
 edgeY=300 dock.inst.refresh()
-assert(dock.y==-33 and saved=="bottom")
+assert(dock.y==-400 and saved=="bottom")
 alpha=0 dock.inst.refresh()
 assert(dock.y==-400)
 alpha=1
 for _,size in ipairs({{1280,720,.925},{1920,1080,1.2},{1024,768,1.1}}) do
     TheSim.GetScreenSize=function() return size[1],size[2] end
     scale=size[3] edgeY=size[2]*.20 dock.inst.refresh()
-    assert(size[2]+(dock.y-62)*scale>=edgeY+22*scale-.01)
+    assert(dock.y==200-size[2]/scale and saved=="bottom")
 end
 TheSim.GetScreenSize=function() return 1000,600 end
 scale=1
@@ -627,7 +627,7 @@ line.GetWorldPosition=function() error("stale chat row") end
 dock.inst.refresh()
 assert(dock.y==-400 and not sent)
 c.networkchatqueue=nil
-print("PASS chat clearance, dense message fallback, fade, scale and replaced chat rows")
+print("PASS bottom dock stays fixed through chat bursts, fades and UI scaling")
 loadDock(true,"top")
 c.epichealthbar=W()
 dock.inst.refresh()
@@ -922,10 +922,10 @@ do
     edgeY,alpha=150,1
     line.GetWorldPosition=function() return {y=edgeY} end
     c.networkchatqueue={widget_rows={line},IsVisible=yes,CalculateChatAlpha=function() return alpha end}
-    b.inst.refresh() assert(b.y==-33)
+    b.inst.refresh() assert(b.y==-314)
     alpha=0 b.inst.refresh() assert(b.y==-314)
     c.networkchatqueue=nil
-    print("PASS chat clears both slider rows and bottom dock returns after fade")
+    print("PASS expanded settings stay fixed during chat and fade")
     assert(not find(b,"重置"))
     for _,w in ipairs(b.children) do
         if w.y==-126 and w.down then mouse.x=500 down=true w.down() down=false b:OnUpdate() end
