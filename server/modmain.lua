@@ -278,6 +278,76 @@ local function foreignPublisher(p)
     return (gps and gps.inst and gps.inst~=p) or (share and share.inst and share.inst~=p)
 end
 
+-- Only suspend attached effect lifetimes. Character cooldowns and world
+-- timers may use the same component, so never pause a player's whole timer.
+local function holdEffect(s,obj,save,finish)
+    local previous,raw=obj.OnSave,G.rawget(obj,"OnSave")
+    local held=true
+    local function snapshot(self,...)
+        local data,refs=previous(self,...)
+        if held then save(self,data,...) end
+        return data,refs
+    end
+    s.effectUndo[#s.effectUndo+1]=function()
+        held=false
+        if obj.OnSave==snapshot then obj.OnSave=raw end
+        finish()
+    end
+    obj.OnSave=snapshot
+end
+
+local function freezeEffects(p,s)
+    local debuffs=p.components.debuffable
+    if not debuffs or not debuffs.debuffs then return end
+    for name,entry in G.pairs(debuffs.debuffs) do
+        if sessions[p]~=s then return end
+        local buff=entry.inst
+        local timer=buff and buff.components and buff.components.timer
+        if buff and (buff.prefab=="nightvision_buff" or buff.prefab=="ghostvision_buff")
+            and buff.task and buff.task.Cancel and buff.OnSave and buff.OnLoad then
+            -- These two native effects use a one-shot task. Let their own
+            -- loader recreate its private expiry callback on return.
+            local left=G.GetTaskRemaining(buff.task)
+            if left and left>0 then
+                local function owned()
+                    return buff:IsValid() and not buff.task and debuffs:GetDebuff(name)==buff
+                end
+                holdEffect(s,buff,function(_,_,record)
+                    if record and owned() then record.remaining=left end
+                end,function()
+                    if owned() then buff:OnLoad({remaining=left}) end
+                end)
+                buff.task:Cancel()
+                buff.task=nil
+            end
+        elseif timer and timer.timers and timer.OnSave and timer.PauseTimer and timer.ResumeTimer then
+            for _,key in G.ipairs({"buffover","regenover"}) do
+                local slot=timer.timers[key]
+                if slot and not slot.paused then
+                    local function held()
+                        return buff:IsValid() and buff.components.timer==timer and timer.timers[key]==slot and slot.paused
+                    end
+                    holdEffect(s,timer,function(_,data)
+                        local saved=data and data.timers and data.timers[key]
+                        if saved and held() then saved.paused=false end
+                    end,function()
+                        if held() then timer:ResumeTimer(key) end
+                    end)
+                    timer:PauseTimer(key)
+                end
+            end
+        end
+    end
+end
+
+local function releaseEffects(s)
+    for i=#s.effectUndo,1,-1 do
+        local ok,err=G.pcall(s.effectUndo[i])
+        if not ok then G.print("[PureSpectator] effect restore failed",err) end
+    end
+    s.effectUndo={}
+end
+
 -- Keep the native decay task running so a save never serializes a paused item.
 -- A transferred item may outlive two overlapping spectator sessions.
 -- Share a wrapper only while it is still the installed method.
@@ -418,6 +488,7 @@ local function stop(p, msg)
     if not s then return end
     sessions[p] = nil
     releaseItems(s)
+    releaseEffects(s)
     -- Each restoration is independent. A broken component must not leave
     -- the rest of the player hidden, invulnerable or without controls.
     local failed=false
@@ -705,7 +776,7 @@ local function enter(p,t)
     local c = p.components
     local x,y,z = p.Transform:GetWorldPosition()
     serial = serial+1
-    local s = {x=x,y=y,z=z,target=t,free=t==nil,serial=serial,started=G.GetTime(),tags={},undo={},itemUndo={},scan=G.GetTime()+.5,
+    local s = {x=x,y=y,z=z,target=t,free=t==nil,serial=serial,started=G.GetTime(),tags={},undo={},itemUndo={},effectUndo={},scan=G.GetTime()+.5,
         controller=c.playercontroller,health=c.health,hunger=c.hunger,
         sanity=c.sanity,temperature=c.temperature,moisture=c.moisture}
     sessions[p] = s
@@ -749,6 +820,7 @@ local function enter(p,t)
     end
     mute(s,c.hunger,"DoDelta",0)
     mute(s,c.health,"DoDelta",0)
+    freezeEffects(p,s)
     freezeItems(p,s,c.inventory,{})
     if sessions[p]~=s then return end
     isolate(p,s)
@@ -945,7 +1017,7 @@ AddPlayerPostInit(function(p)
         inst._pss_departed=true
         local s=sessions[inst]
         sessions[inst]=nil
-        if s then releaseItems(s) end
+        if s then releaseItems(s) releaseEffects(s) end
         policy.forget(inst)
         if s and s.task then G.pcall(s.task.Cancel,s.task) end
     end)

@@ -25,6 +25,7 @@ lua5.1 tests/nearby-focus.lua
 lua5.1 tests/bookmark.lua
 lua5.1 tests/server-domain.lua
 lua5.1 tests/server-cleanup.lua
+lua5.1 tests/server-effects.lua
 lua5.1 tests/server-reconnect.lua
 lua5.1 tests/server-retention.lua
 lua5.1 tests/upgrade-policy.lua server/policy.lua
