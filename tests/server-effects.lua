@@ -1,5 +1,5 @@
 -- Regression probes for attached effects. No client or game assets required.
-local make,request=assert(loadfile("tests/server-state.lua"))("benchmark")
+local make,request,_,advance=assert(loadfile("tests/server-state.lua"))("benchmark")
 function GetTaskRemaining(task) return task.left end
 local function task(left)
     return {left=left,Cancel=function(self) self.cancelled=true end}
@@ -243,4 +243,60 @@ do
     request(p,"exit")
     assert(t.timers.buffover.paused)
     print("PASS a replacement made inside a save hook retains its own paused state")
+end
+
+-- A meal expires independently from the player's current temperature.
+-- Its lifetime must be protected without also stopping survival statistics.
+local function mealPlayer(delta)
+    local p=make("meal",0)
+    AllPlayers={p}
+    local temp={inst=p,current=25}
+    function temp:SetTemperatureInBelly(strength,duration)
+        self.bellytime=GetTime()+duration
+        self.bellytemperaturedelta=strength
+        self.bellytask=task(duration)
+    end
+    function temp:OnSave()
+        return {current=self.current,bellytemperaturedelta=self.bellytemperaturedelta,
+            bellytime=self.bellytime-GetTime()},"meal refs"
+    end
+    p.components.temperature=temp
+    p.components.age={PauseAging=error,OnSave=error,ResumeAging=error}
+    temp:SetTemperatureInBelly(delta,3)
+    return p,temp
+end
+for _,delta in ipairs({-40,40}) do
+    local p,temp=mealPlayer(delta)
+    local old,save=temp.bellytask,temp.OnSave
+    request(p,"free")
+    assert(p.update and old.cancelled and not temp.bellytask,"meal countdown is still running")
+    advance(5)
+    local data,refs=temp:OnSave()
+    assert(data.bellytime==3 and data.bellytemperaturedelta==delta and refs=="meal refs")
+    request(p,"exit")
+    assert(temp.OnSave==save and temp.bellytask.left==3 and temp.bellytemperaturedelta==delta)
+end
+print("PASS ordinary spectator entry holds both food temperatures and resumes their original lifetimes")
+
+do
+    local p=make("carrying",0)
+    AllPlayers={p}
+    local owner=p
+    local hot={temperaturedelta=40,chill=0}
+    function hot:AddChill(n) self.chill=self.chill+n end
+    local original=hot.AddChill
+    local food={components={edible=hot,inventoryitem={GetGrandOwner=function() return owner end}}}
+    local bag={components={container={ForEachItem=function(_,visit) visit(food) end}}}
+    p.components.inventory.ForEachItem=function(_,visit) visit(bag) end
+    request(p,"free")
+    hot:AddChill(.25)
+    assert(hot.chill==0,"the stored hot meal cooled despite its frozen freshness")
+    owner=nil
+    hot:AddChill(.25)
+    assert(hot.chill==.25)
+    owner=p
+    request(p,"exit")
+    hot:AddChill(.25)
+    assert(hot.chill==.5 and hot.AddChill==original)
+    print("PASS hot food stays warm in a held bag but cools on the ground and after exit")
 end

@@ -399,6 +399,33 @@ local function freezeEffect(p,s,debuffs,name,buff)
     end
 end
 
+-- All native warming and cooling meals use one expiry task, regardless
+-- of recipe. Keep the effect itself in place and suspend only its end.
+local function freezeMeal(p,s,temp)
+    if s.closed or not temp or (temp.inst and temp.inst~=p) or not temp.OnSave
+        or not temp.SetTemperatureInBelly then return end
+    local task,delta,due=temp.bellytask,temp.bellytemperaturedelta,temp.bellytime
+    if not task or not task.Cancel or delta==nil or not due then return end
+    local left=G.GetTaskRemaining(task)
+    if not left or left<=0 then return end
+    local function owns()
+        return p:IsValid() and p.components.temperature==temp and temp.bellytask==nil
+            and temp.bellytime==due and temp.bellytemperaturedelta==delta
+    end
+    local function save(_,data)
+        -- An exit can happen between the native copy and this callback.
+        -- Patch only a copy that still contains the old deadline.
+        if data and data.bellytemperaturedelta==delta and data.bellytime==due-G.GetTime() then
+            data.bellytime=left
+        end
+    end
+    local function resume() temp:SetTemperatureInBelly(delta,left) end
+    if holdEffect(s,temp,owns,save,resume) and temp.bellytask==task then
+        temp.bellytask=nil
+        task:Cancel()
+    end
+end
+
 local function freezeEffects(p,s)
     local debuffs=p.components.debuffable
     if not debuffs or not debuffs.debuffs then return end
@@ -447,6 +474,10 @@ local function freezeItems(p,s,container,seen)
             else install(s,component,key,wrapper,release) end
         end
         guard(c.perishable,"CalcModifier_Internal")
+        -- The native perish update cools hot food even at zero decay.
+        if c.edible and G.type(c.edible.temperaturedelta)=="number" and c.edible.temperaturedelta>0 then
+            guard(c.edible,"AddChill")
+        end
         guard(c.fueled,"DoDelta")
         guard(c.finiteuses,"Use")
         guard(c.armor,"TakeDamage")
@@ -912,6 +943,7 @@ local function freezePlayer(p,s)
     mute(s,c.oldager,"FastForwardDamageOverTime")
     mute(s,c.hunger,"DoDelta",0)
     mute(s,c.health,"DoDelta",0)
+    freezeMeal(p,s,c.temperature)
     freezeEffects(p,s)
     freezeItems(p,s,c.inventory,{})
 end
