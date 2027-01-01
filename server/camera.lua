@@ -138,7 +138,7 @@ local function release()
 end
 
 -- Client only. Never change the followed player's vision or create a light.
-local source,vision,viewer={},nil,nil
+local vision,viewer,dirty
 local movePercent=100
 PSSSpeed={
     read=function() return movePercent end,
@@ -158,6 +158,27 @@ local function restoreGoggles(p)
     local v=p.components and p.components.playervision
     if v and v.HasGoggleVision then p:PushEvent("gogglevision",{enabled=v:HasGoggleVision()}) end
 end
+-- Dispatch only to the current world's visual listeners. Broadcasting a
+-- fake player nightvision event would also notify combat/darkness logic.
+local channels={"nightvision","nightvisionambientoverrides","ccoverrides","ccphasefn"}
+local function repaint() dirty=true end
+local function worldEvent(p,event,value)
+    local listeners=p.event_listeners and p.event_listeners[event]
+    local callbacks=listeners and listeners[G.TheWorld]
+    if not callbacks then return false end
+    for _,fn in G.ipairs(callbacks) do G.pcall(fn,p,value) end
+    return #callbacks>0
+end
+local function restoreLight(p)
+    if p~=G.ThePlayer then return end
+    local v=p.components and p.components.playervision
+    local enabled=v and v:HasNightVision() or false
+    if G.CanEntitySeeInDark then enabled=G.CanEntitySeeInDark(p) end
+    worldEvent(p,"nightvision",enabled)
+    worldEvent(p,"nightvisionambientoverrides",v and v:GetNightVisionAmbientOverrides() or nil)
+    worldEvent(p,"ccoverrides",v and v:GetCCTable() or nil)
+    worldEvent(p,"ccphasefn",v and v:GetCCPhaseFn() or nil)
+end
 local function clearVisionEffects()
     -- Snapshot ownership before callbacks. A dismantled HUD or weather manager
     -- must not prevent the remaining cleanup or cancellation of the camera.
@@ -166,7 +187,11 @@ local function clearVisionEffects()
     hidden,paused={},{}
     if not p then return end
     if p.RemoveEventCallback then G.pcall(p.RemoveEventCallback,p,"onremove",clearVisionEffects) end
-    if v then G.pcall(v.PopForcedNightVision,v,source) end
+    if p.RemoveEventCallback then
+        for _,event in G.ipairs(channels) do G.pcall(p.RemoveEventCallback,p,event,repaint) end
+    end
+    dirty=false
+    if v~=nil then G.pcall(restoreLight,p) end
     for _,w in G.ipairs(overlays) do G.pcall(restoreOverlay,w) end
     for fx,m in G.pairs(emitters) do G.pcall(restoreEmitter,fx,m) end
     if restoreEvent then G.pcall(restoreGoggles,p) end
@@ -180,21 +205,27 @@ end
 local function hide(w)
     if w and w.shown then hidden[#hidden+1]=w w:Hide() end
 end
-local function applyNight(v)
-    if not (full or night) or not v.PushForcedNightVision or not v.PopForcedNightVision
-        or not v.forcednightvisionstack or #v.forcednightvisionstack>0
-        or v:HasNightVision() or v.overridecctable or v.nonightvisioncc
-        or v.forcednightvisionambienttable then return end
-    vision=v
-    local day="images/colour_cubes/day05_cc.tex"
-    local cc=full and {day=day,dusk=day,night=day,full_moon=day} or nil
-    v:PushForcedNightVision(source,-1000,cc,false,full and ambient() or nil,false)
+local day="images/colour_cubes/day05_cc.tex"
+local brightCC={day=day,dusk=day,night=day,full_moon=day}
+local on,off="images/colour_cubes/mole_vision_on_cc.tex","images/colour_cubes/mole_vision_off_cc.tex"
+local nightCC={day=off,dusk=on,night=on,full_moon=off}
+local function renderLight()
+    dirty=false
+    local enabled=full or night
+    if not worldEvent(viewer,"nightvision",enabled) then dirty=true return end
+    vision=enabled
+    worldEvent(viewer,"nightvisionambientoverrides",full and ambient() or nil)
+    worldEvent(viewer,"ccoverrides",full and brightCC or night and nightCC or nil)
+    worldEvent(viewer,"ccphasefn",nil)
 end
 local function apply()
     local v=owner.components.playervision
     viewer,hud,observedVision=owner,owner.HUD,v
     if owner.ListenForEvent then owner:ListenForEvent("onremove",clearVisionEffects) end
     if not v then return end
+    if owner.ListenForEvent then
+        for _,event in G.ipairs(channels) do owner:ListenForEvent(event,repaint) end
+    end
     if full and hud then
         hide(hud.storm_overlays)
         for _,k in G.ipairs({"sandover","moonstormover","miasmaover"}) do
@@ -212,11 +243,11 @@ local function apply()
         appliedGoggles=true
         owner:PushEvent("gogglevision",{enabled=true})
     end
-    applyNight(v)
+    renderLight()
 end
 local function refreshVision()
     clearVisionEffects()
-    if owner and owner==G.ThePlayer and (full or night or goggles) then
+    if owner and owner==G.ThePlayer then
         local ok,err=G.pcall(apply)
         if not ok then clearVisionEffects() G.print("[PureSpectator] vision fallback",err) end
     end
@@ -225,7 +256,7 @@ local function cycle()
     if owner and owner==G.ThePlayer then full=not full refreshVision() end
 end
 PSSNight={
-    cycle=cycle,toggle=cycle,active=function() return vision~=nil end,
+    cycle=cycle,toggle=cycle,active=function() return vision==true end,
     label=function() return full and "完全视野" or "原生视野" end,
     full=function() return full end,
     brightness=function() return brightness end,
@@ -234,13 +265,7 @@ PSSNight={
         local n=G.math.max(20,G.math.min(100,G.math.floor(value+.5)))
         if n==brightness then return end
         brightness=n
-        if vision and vision.SetForcedNightVisionAmbientOverrides then
-            local first=vision.forcednightvisionstack[1]
-            if first and first.source==source then
-                first.ambienttable=ambient()
-                vision:SetForcedNightVisionAmbientOverrides(first.ambienttable)
-            end
-        end
+        if vision then worldEvent(viewer,"nightvisionambientoverrides",ambient()) end
     end,
 }
 AddClientModRPCHandler(ns,"askSight",function(token)
@@ -325,7 +350,7 @@ AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump,stamp,slots,creature
     canResume=G.string.sub(id,1,1)=="@" and #id>1
     if stamp~=viewStamp and (night or goggles) then
         night,goggles=false,false
-        if not full then clearVisionEffects() end
+        if not full then refreshVision() end
     end
     viewStamp=stamp
     local free = G.string.sub(id,1,1)=="@"
@@ -340,6 +365,7 @@ AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump,stamp,slots,creature
     reset(true)
     if id == "" or not G.ThePlayer then return end
     owner = G.ThePlayer
+    if not viewer then refreshVision() end
     cameraRoam,currentId = roam,id
     stopAutomation(owner)
     -- Arrival of the control message can precede replication of the target.
@@ -360,11 +386,9 @@ AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump,stamp,slots,creature
         stopAutomation(owner)
         if viewer and (hud~=owner.HUD or observedVision~=owner.components.playervision) then
             refreshVision()
-        elseif observedVision and not vision and (full or night) and G.GetTime()>=nextVisionCheck then
-            -- A personal effect can expire without replacing the component.
-            -- Retry only the light layer, leaving weather and goggles alone.
-            nextVisionCheck=G.GetTime()+.25
-            if not G.pcall(applyNight,observedVision) then clearVisionEffects() end
+        elseif dirty and observedVision and G.GetTime()>=nextVisionCheck then
+            nextVisionCheck=G.GetTime()+.1
+            renderLight()
         end
         local dx,dz
         if roam~=false then dx,dz=direction() end

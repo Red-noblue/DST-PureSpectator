@@ -28,7 +28,7 @@ The in-game panel uses Chinese labels. Here’s what to click.
 | Record without the inventory bar | Choose **电影模式** to hide inventory, personal stats and crafting. Chat and names stay visible. Move the pointer to the top edge and choose **标准界面** to switch back. |
 | Make room on screen | Click or drag **移位** to dock the standard toolbar at the top or bottom. In the development build, chat messages leave it in place. The game remembers your choice. Tap **收起** to collapse it. |
 | Check a teammate’s health | Ask the host to enable **Target stats**, then select **目标状态** while following. Sharing defaults to off. Hosts can share health alone or include hunger and sanity. A red exclamation mark appears at 30% health or below. |
-| Watch at night | In this development build switch between Native and Full vision. Open Settings to adjust Full brightness (default 80%). Free movement can be set to 10–100% of the server speed in the same menu. |
+| Watch at night | In the development build, Native follows the target’s night vision or uses local lighting while roaming. Full brightens the scene independently. Leaving restores any personal night vision still in effect. Open Settings to adjust Full brightness (default 80%). Free movement can be set to 10–100% of the server speed in the same menu. |
 
 ### Creatures, boats and saved viewpoints
 

@@ -510,24 +510,28 @@ print("PASS focus replacement removes the old source without resetting the new c
 
 local v={forcednightvisionstack={}}
 function v:HasNightVision() return self.forcenightvision end
-function v:PushForcedNightVision(src,priority)
-    assert(priority<0)
-    self.forcednightvisionstack[1]=src
+local display,callbacks={},{}
+TheWorld={}
+ThePlayer.event_listeners={}
+for _,k in ipairs({"nightvision","nightvisionambientoverrides","ccoverrides","ccphasefn"}) do
+    ThePlayer.event_listeners[k]={[TheWorld]={function(_,value) display[k]=value end},
+        [ThePlayer]={function() display.broadcast=true end}}
 end
-function v:PopForcedNightVision(src)
-    assert(self.forcednightvisionstack[1]==src)
-    table.remove(self.forcednightvisionstack,1)
-end
+function ThePlayer:ListenForEvent(k,fn) callbacks[k]=fn end
+function ThePlayer:RemoveEventCallback(k,fn) if callbacks[k]==fn then callbacks[k]=nil end end
+function v:GetCCTable() return self.overridecctable end
+function v:GetCCPhaseFn() return self.phase end
+function v:GetNightVisionAmbientOverrides() return self.light end
 ThePlayer.components.playervision=v
 rpc("b","") tick()
 v.forcenightvision=true
 PSSNight.toggle()
-assert(not PSSNight.active() and v.forcenightvision)
+assert(PSSNight.active() and v.forcenightvision and display.nightvisionambientoverrides)
 PSSNight.cycle()
 v.forcenightvision=false
 v.overridecctable={}
 PSSNight.toggle()
-assert(not PSSNight.active() and v.overridecctable)
+assert(PSSNight.active() and v.overridecctable and display.ccoverrides~=v.overridecctable)
 PSSNight.cycle()
 v.overridecctable=nil
 PSSNight.toggle()
@@ -807,13 +811,13 @@ do
     PSSNight.cycle()
     ThePlayer.components.playervision=fresh
     tick()
-    assert(not v.forcednightvisionstack[1] and fresh.forcednightvisionstack[1])
+    assert(not v.forcednightvisionstack[1] and not fresh.forcednightvisionstack[1] and display.nightvision)
     ThePlayer.components.playervision=nil
     tick()
     assert(not fresh.forcednightvisionstack[1])
     ThePlayer.components.playervision=fresh
     tick()
-    assert(PSSNight.active() and fresh.forcednightvisionstack[1])
+    assert(PSSNight.active() and not fresh.forcednightvisionstack[1] and display.nightvision)
     rpc("","")
     assert(not fresh.forcednightvisionstack[1])
     ThePlayer.components.playervision=v
@@ -821,19 +825,42 @@ do
 end
 
 do
+    local custom,phase,light={},{},{}
+    v.forcenightvision=true
+    v.overridecctable,v.phase,v.light=custom,phase,light
+    rpc("b","",true,true,"13:1")
+    assert(not display.nightvision and not display.ccoverrides and v:HasNightVision())
+    handlers.sight("13:1",1)
+    assert(display.nightvision and display.ccoverrides~=custom)
+    handlers.sight("13:1",0)
+    assert(not display.nightvision)
+    PSSNight.cycle()
+    PSSNight.adjust(55)
+    assert(display.nightvision and display.nightvisionambientoverrides.CAVE_COLOUR.colour.x==.55)
+    rpc("","")
+    assert(display.nightvision and display.ccoverrides==custom and display.ccphasefn==phase)
+    assert(display.nightvisionambientoverrides==light and not next(callbacks))
+    v.overridecctable,v.phase,v.light=nil,nil,nil
     for _,fullMode in ipairs({false,true}) do
         v.forcenightvision=true
-        rpc("b","",true,true,"13:1")
-        if fullMode then PSSNight.cycle() else handlers.sight("13:1",1) end
-        now=now+1 tick()
-        assert(not PSSNight.active())
+        rpc("b","",true,true,"13:2")
+        if fullMode then PSSNight.cycle() else handlers.sight("13:2",1) end
+        assert(display.nightvision)
         v.forcenightvision=false
+        display.nightvision=false
+        callbacks.nightvision()
         now=now+1 tick()
-        assert(PSSNight.active() and #v.forcednightvisionstack==1)
-        now=now+1 tick()
-        assert(#v.forcednightvisionstack==1)
+        assert(display.nightvision and #v.forcednightvisionstack==0)
         rpc("","")
-        assert(#v.forcednightvisionstack==0)
+        assert(not display.nightvision and not next(callbacks))
     end
-    print("PASS personal night vision expires without changing the observed component")
+    rpc("@","",true,true,"14:1")
+    v.forcenightvision=true
+    display.nightvision=true
+    callbacks.nightvision()
+    now=now+1 tick()
+    assert(not display.nightvision)
+    rpc("","")
+    assert(display.nightvision and not display.broadcast and not next(callbacks))
+    print("PASS spectator display isolates personal night vision, expiry and new sources")
 end
