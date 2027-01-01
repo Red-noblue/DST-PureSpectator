@@ -12,6 +12,14 @@
 
 不用先变成鬼魂。你在那头看热闹，家里的锅还在煮。
 
+<p align="center">
+  <img src="assets/demos/spectate-return.gif" width="576" alt="观战前你站在传送门旁。开始跟随后，镜头转到营火旁的队友。退出观战后，你回到传送门旁。">
+</p>
+<p align="center">
+  哪个威尔逊是你？传送门旁的是你，火堆旁的是队友。<br>
+  <a href="https://www.youtube.com/watch?v=Zts54lH3lrg">看 40 秒实机视频</a>
+</p>
+
 ## 第一次和朋友一起玩
 
 房主订阅后，在建房时的「服务器模组」里启用「纯观战」。大家加载同一个模组就行，不用另装客户端版或「全球定位」。默认由管理员授权。如果朋友们都愿意互相观战，房主可以把「观战权限」改成「所有玩家」。
@@ -19,6 +27,59 @@
 1. 在安全的陆地上站稳，脱离战斗，收起光源，放下鼠标上拿着的物品。
 2. 按 **Tab → 观战面板**，选一位队友，点 **跟随**。也可以在聊天框输入 `/obpanel`。如果看到多个页签，选「我的观战」。
 3. 看完点 **退出观战**。找不到操作栏时，重新打开观战面板也能退出。原位置不安全时，服务器会尝试在附近找一块陆地。
+
+## 实机动图
+
+<details>
+<summary><strong>01–03　选人和跟随</strong> · 我看到的是谁的血量？</summary>
+
+**01　看队友的状态。** 顶部的数字属于正在跟随的「小船长」，右上角的三个圆表还是你自己的。房主需要先开放「目标状态」。
+
+<img src="assets/demos/01-follow.gif" width="640" loading="lazy" alt="镜头跟随小船长。金框先标出顶部的队友名字，再标出他的生命、饥饿和理智。">
+
+**02　选一位队友。** 在观战面板里找到朋友的名字，点下方的「跟随」。图里的昵称是演示用的。
+
+<img src="assets/demos/02-players.gif" width="640" loading="lazy" alt="观战面板中，金框从小船长的头像和名字移到跟随按钮。">
+
+**03　收起界面。** 切到「电影模式」，镜头仍然跟着队友。想找回操作栏，把鼠标移到屏幕顶部。
+
+<img src="assets/demos/03-cinema.gif" width="640" loading="lazy" alt="点电影模式后，操作栏、物品栏和状态圆表收起，队友仍在画面中央。">
+
+</details>
+
+<details>
+<summary><strong>04–06　夜间视野</strong> · 天黑后，怎样看清队友身后的路？</summary>
+
+**04　原生视野。** 这次队友没有夜视。天色渐暗，营火照不到的地方也跟着暗了下来。
+
+<img src="assets/demos/04-night.gif" width="640" loading="lazy" alt="原生视野下，营地从黄昏进入夜晚，队友仍在火边。">
+
+**05　完全视野。** 留意右上角的时钟。现在还是夜晚，只有你的观战画面变亮了。
+
+<img src="assets/demos/05-full-vision.gif" width="640" loading="lazy" alt="同一处营地切到完全视野后，原本隐在黑暗里的小路和树木清晰可见。">
+
+**06　调到舒服的亮度。** 在「设置」里拖动上面的滑块。下面的滑块调节自由观战时的镜头移速。
+
+<img src="assets/demos/06-settings.gif" width="640" loading="lazy" alt="设置面板依次标出完全视野的亮度滑块和自由观战的移速滑块。">
+
+</details>
+
+<details>
+<summary><strong>07–09　自由观战与退出</strong> · 能跟拍兔子吗？看完怎么回家？</summary>
+
+**07　跟着兔子跑。** 在自由观战中点「生物与船」，选附近的兔子或切斯特。你负责取景，它们自己决定往哪儿走。
+
+<img src="assets/demos/07-creatures.gif" width="640" loading="lazy" alt="打开生物与船列表，顶部出现附近的兔子和切斯特。">
+
+**08　记下三个机位。** 选好角度，点「机位」，再选一个收藏位。临时机位会在退出观战时清空。
+
+<img src="assets/demos/08-bookmarks.gif" width="640" loading="lazy" alt="自由观战时打开机位，出现三个可以收藏位置的按钮。">
+
+**09　回到自己身上。** 点「退出观战」。这次左下角提示「已返回原位」，你又能控制传送门旁的威尔逊了。
+
+<img src="assets/demos/09-return.gif" width="640" loading="lazy" alt="退出观战后，镜头从营地回到传送门旁的自己，金框标出左下角的归位提示。">
+
+</details>
 
 ## 想怎么围观？
 
