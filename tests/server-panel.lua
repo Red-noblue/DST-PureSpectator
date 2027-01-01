@@ -1010,3 +1010,43 @@ for _,name in ipairs({"widgets/werebadge","widgets/wandaagebadge"}) do
     assert(rebuilt.value==1)
 end
 print("PASS character meter prediction stops only for the local observer and resumes on exit")
+
+do
+    local function goose(owner)
+        local arrow={plays=0}
+        function arrow:GetAnimState() return self end
+        function arrow:PlayAnimation(anim)
+            self.plays=self.plays+1
+            self.anim=anim
+        end
+        local w={owner=owner,sanityarrow=arrow,rate=-6}
+        function w:UpdateArrow()
+            local nextAnim=self.rate<0 and "drain" or "neutral"
+            if self.arrowdir~=nextAnim then
+                self.arrowdir=nextAnim
+                self.sanityarrow:PlayAnimation(nextAnim,true)
+            end
+        end
+        function w:OnUpdate() self:UpdateArrow() end
+        hooks["widgets/werebadge"](w)
+        w:OnUpdate(1)
+        return w
+    end
+    local own,other=goose(ThePlayer),goose({})
+    assert(own.sanityarrow.anim=="drain")
+    PSSView.state("@",true,true,"11:1")
+    own:OnUpdate(1)
+    other:OnUpdate(1)
+    assert(own.sanityarrow.anim=="neutral" and other.sanityarrow.anim=="drain",
+        "a frozen form must not show a drain arrow")
+    own:UpdateArrow()
+    own:OnUpdate(1)
+    assert(own.sanityarrow.plays==2 and own.rate==-6,"do not restart the animation or edit the rate")
+    local rebuilt=goose(ThePlayer)
+    assert(rebuilt.sanityarrow.anim=="neutral")
+    PSSView.state("")
+    own:OnUpdate(1)
+    rebuilt:OnUpdate(1)
+    assert(own.sanityarrow.anim=="drain" and rebuilt.sanityarrow.anim=="drain")
+    print("PASS Woodie's drain arrow reflects the local spectator pause and returns to native control")
+end

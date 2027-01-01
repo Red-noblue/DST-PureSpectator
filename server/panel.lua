@@ -61,15 +61,34 @@ if G.TheNet:IsDedicated() then return end
 
 -- The two native badges extrapolate between network updates. Keep drawing
 -- the authoritative value, but advance no local time while watching.
+local function frozenBadge(badge)
+    return active and active==G.ThePlayer and badge.owner==active
+end
+
 local function pausePrediction(badge)
     local update=badge.OnUpdate
     if not update then return end
     badge.OnUpdate=function(self,dt,...)
-        if active and active==G.ThePlayer and self.owner==active then dt=0 end
+        if frozenBadge(self) then dt=0 end
         return update(self,dt,...)
     end
 end
-AddClassPostConstruct("widgets/werebadge",pausePrediction)
+AddClassPostConstruct("widgets/werebadge",function(badge)
+    pausePrediction(badge)
+    -- The native arrow reads the drain rate independently of the meter.
+    -- Leave that rate intact so the next normal update can show it again.
+    local updateArrow=badge.UpdateArrow
+    if not updateArrow then return end
+    badge.UpdateArrow=function(self,...)
+        if not frozenBadge(self) or not (self.sanityarrow and self.sanityarrow.GetAnimState) then
+            return updateArrow(self,...)
+        end
+        if self.arrowdir~="neutral" then
+            self.sanityarrow:GetAnimState():PlayAnimation("neutral",true)
+            self.arrowdir="neutral"
+        end
+    end
+end)
 AddClassPostConstruct("widgets/wandaagebadge",pausePrediction)
 
 local Widget = G.require("widgets/widget")
