@@ -652,11 +652,15 @@ local weakComponent={__mode="v"}
 local samples=G.setmetatable({}, {__mode="k"})
 AddModRPCHandler(ns,"sight",function(p,token,bits)
     local a=samples[p]
-    if not a or not a.pending or token~=a.pending or G.GetTime()-a.asked>1
-        or G.type(bits)~="number" or bits%1~=0 or bits<0 or bits>3 then return end
+    if not a or not a.pending or token~=a.pending or G.GetTime()-a.asked>1 then return end
+    local n,g=policy.unpackSight(bits)
+    if n==nil then return end
     a.pending=nil
-    a.at,a.night,a.goggles=G.GetTime(),bits%2==1,bits>=2
+    a.at,a.night,a.goggles=G.GetTime(),n,g
 end)
+local function askSight(t,token)
+    SendModRPCToClient(GetClientModRPC(ns,"askSight"),t.userid,token)
+end
 local function sampleSight(p,s)
     local t=s.target
     if s.free or not t then return end
@@ -677,14 +681,15 @@ local function sampleSight(p,s)
     if not a.asked or now-a.asked>=1 then
         sightToken=sightToken%2147483647+1
         a.asked,a.pending=now,sightToken
-        SendModRPCToClient(GetClientModRPC(ns,"askSight"),t.userid,a.pending)
+        -- Keep the rate limit and continue to server fallback even on send errors.
+        if not G.pcall(askSight,t,a.pending) then a.pending=nil end
     end
     local n,g
     if a.at and now-a.at<2 then n,g=a.night,a.goggles
     else n,g=v:HasNightVision()==true,v:HasGoggleVision()==true end
     if s.sightStamp~=s.stamp or n~=s.night or g~=s.goggles then
         s.sightStamp,s.night,s.goggles=s.stamp,n,g
-        SendModRPCToClient(GetClientModRPC(ns,"sight"),p.userid,s.stamp,(n and 1 or 0)+(g and 2 or 0))
+        SendModRPCToClient(GetClientModRPC(ns,"sight"),p.userid,s.stamp,policy.packSight(n,g))
     end
 end
 

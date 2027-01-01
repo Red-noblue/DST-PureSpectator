@@ -158,14 +158,14 @@ local function restoreGoggles(p)
     local v=p.components and p.components.playervision
     if v and v.HasGoggleVision then p:PushEvent("gogglevision",{enabled=v:HasGoggleVision()}) end
 end
-local function clearNight()
+local function clearVisionEffects()
     -- Snapshot ownership before callbacks. A dismantled HUD or weather manager
     -- must not prevent the remaining cleanup or cancellation of the camera.
     local v,p,overlays,emitters,restoreEvent=vision,viewer,hidden,paused,appliedGoggles
     vision,viewer,hud,observedVision,appliedGoggles=nil,nil,nil,nil,nil
     hidden,paused={},{}
     if not p then return end
-    if p.RemoveEventCallback then G.pcall(p.RemoveEventCallback,p,"onremove",clearNight) end
+    if p.RemoveEventCallback then G.pcall(p.RemoveEventCallback,p,"onremove",clearVisionEffects) end
     if v then G.pcall(v.PopForcedNightVision,v,source) end
     for _,w in G.ipairs(overlays) do G.pcall(restoreOverlay,w) end
     for fx,m in G.pairs(emitters) do G.pcall(restoreEmitter,fx,m) end
@@ -180,10 +180,20 @@ end
 local function hide(w)
     if w and w.shown then hidden[#hidden+1]=w w:Hide() end
 end
+local function applyNight(v)
+    if not (full or night) or not v.PushForcedNightVision or not v.PopForcedNightVision
+        or not v.forcednightvisionstack or #v.forcednightvisionstack>0
+        or v:HasNightVision() or v.overridecctable or v.nonightvisioncc
+        or v.forcednightvisionambienttable then return end
+    vision=v
+    local day="images/colour_cubes/day05_cc.tex"
+    local cc=full and {day=day,dusk=day,night=day,full_moon=day} or nil
+    v:PushForcedNightVision(source,-1000,cc,false,full and ambient() or nil,false)
+end
 local function apply()
     local v=owner.components.playervision
     viewer,hud,observedVision=owner,owner.HUD,v
-    if owner.ListenForEvent then owner:ListenForEvent("onremove",clearNight) end
+    if owner.ListenForEvent then owner:ListenForEvent("onremove",clearVisionEffects) end
     if not v then return end
     if full and hud then
         hide(hud.storm_overlays)
@@ -202,20 +212,13 @@ local function apply()
         appliedGoggles=true
         owner:PushEvent("gogglevision",{enabled=true})
     end
-    if not (full or night) or not v.PushForcedNightVision or not v.PopForcedNightVision
-        or not v.forcednightvisionstack or #v.forcednightvisionstack>0
-        or v:HasNightVision() or v.overridecctable or v.nonightvisioncc
-        or v.forcednightvisionambienttable then return end
-    vision=v
-    local day="images/colour_cubes/day05_cc.tex"
-    local cc=full and {day=day,dusk=day,night=day,full_moon=day} or nil
-    v:PushForcedNightVision(source,-1000,cc,false,full and ambient() or nil,false)
+    applyNight(v)
 end
 local function refreshVision()
-    clearNight()
+    clearVisionEffects()
     if owner and owner==G.ThePlayer and (full or night or goggles) then
         local ok,err=G.pcall(apply)
-        if not ok then clearNight() G.print("[PureSpectator] vision fallback",err) end
+        if not ok then clearVisionEffects() G.print("[PureSpectator] vision fallback",err) end
     end
 end
 local function cycle()
@@ -244,12 +247,12 @@ AddClientModRPCHandler(ns,"askSight",function(token)
     local p=G.ThePlayer
     local v=p and p.components.playervision
     if v and not owner then
-        SendModRPCToServer(GetModRPC(ns,"sight"),token,(v:HasNightVision() and 1 or 0)+(v:HasGoggleVision() and 2 or 0))
+        SendModRPCToServer(GetModRPC(ns,"sight"),token,PSSPolicy.packSight(v:HasNightVision(),v:HasGoggleVision()))
     end
 end)
 AddClientModRPCHandler(ns,"sight",function(stamp,bits)
-    if G.type(bits)~="number" or bits%1~=0 or bits<0 or bits>3 then return end
-    local n,g=bits%2==1,bits>=2
+    local n,g=PSSPolicy.unpackSight(bits)
+    if n==nil then return end
     if not owner or owner~=G.ThePlayer or stamp~=viewStamp or (n==night and g==goggles) then return end
     night,goggles=n,g
     if not full then refreshVision() end
@@ -302,7 +305,7 @@ end
 
 local function reset(keepNight)
     pendingFree,currentId=nil,nil
-    if not keepNight then full,night,goggles=false,false,false clearNight() end
+    if not keepNight then full,night,goggles=false,false,false clearVisionEffects() end
     if timer then timer:Cancel() end
     release()
     owner,focus,target,timer = nil,nil,nil,nil
@@ -316,13 +319,13 @@ AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump,stamp,slots,creature
     if id=="" or owner~=G.ThePlayer then
         stoppedAction,stoppedSelection,stoppedRoute,staleHighlight=nil,nil,nil,nil
         full,night,goggles=false,false,false
-        clearNight()
+        clearVisionEffects()
     end
     canPick=roam and jump and id~=""
     canResume=G.string.sub(id,1,1)=="@" and #id>1
     if stamp~=viewStamp and (night or goggles) then
         night,goggles=false,false
-        if not full then clearNight() end
+        if not full then clearVisionEffects() end
     end
     viewStamp=stamp
     local free = G.string.sub(id,1,1)=="@"
@@ -350,12 +353,19 @@ AddClientModRPCHandler(ns,"state",function(id,msg,roam,jump,stamp,slots,creature
             SendModRPCToServer(GetModRPC(ns,"request"),"missing",lostId,viewStamp)
         end
     end
-    local task
+    local task,nextVisionCheck=nil,0
     task = owner:DoPeriodicTask(2*G.FRAMES,function()
         if not task or timer~=task then return end
         if owner ~= G.ThePlayer then reset() return end
         stopAutomation(owner)
-        if viewer and (hud~=owner.HUD or observedVision~=owner.components.playervision) then refreshVision() end
+        if viewer and (hud~=owner.HUD or observedVision~=owner.components.playervision) then
+            refreshVision()
+        elseif observedVision and not vision and (full or night) and G.GetTime()>=nextVisionCheck then
+            -- A personal effect can expire without replacing the component.
+            -- Retry only the light layer, leaving weather and goggles alone.
+            nextVisionCheck=G.GetTime()+.25
+            if not G.pcall(applyNight,observedVision) then clearVisionEffects() end
+        end
         local dx,dz
         if roam~=false then dx,dz=direction() end
         if dx then

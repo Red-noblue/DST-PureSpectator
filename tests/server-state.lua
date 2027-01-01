@@ -859,3 +859,29 @@ do
     assert(states==1 and PSSPolicy.version()==before)
     print("PASS unchanged save and reset preserve viewer session")
 end
+
+do
+    local make,act,report,advance=assert(loadfile("tests/server-state.lua"))("vision")
+    local p,t=make("v",0),make("t",90)
+    AllPlayers={p,t}
+    local token,mask,fail,attempts=nil,nil,false,0
+    function GetClientModRPC(_,k) return k end
+    function SendModRPCToClient(k,who,a,b)
+        if k=="askSight" then
+            attempts=attempts+1
+            token=a
+            if fail then error("query unavailable") end
+        elseif k=="sight" then mask=b end
+    end
+    t.components.playervision={HasNightVision=no,HasGoggleVision=no}
+    act(p,"watch","t") p:update()
+    report(t,token,3)
+    advance(.4) p:update() assert(mask==3)
+    fail=true
+    for i=1,4 do advance(1.1) p:update() report(t,token,3) end
+    assert(mask==0 and attempts==5)
+    fail=false
+    advance(1.1) p:update() report(t,token,1)
+    advance(.4) p:update() assert(mask==1)
+    print("PASS failed sight queries expire, reject unsent tokens and recover")
+end

@@ -30,6 +30,9 @@ function GetModRPC(_,k) return k end
 function SendModRPCToServer(k,s,z,speed,stamp) if k=="move" then move={s,z,speed,stamp} else step=s end end
 local handlers={}
 function AddClientModRPCHandler(_,key,f) handlers[key]=f if key=="state" then rpc=f end end
+function AddPrefabPostInit() end
+function GetModConfigData() return "grant" end
+dofile("server/policy.lua")
 dofile("server/camera.lua")
 for _,n in ipairs({3,4,5,6,13}) do key[n]() end
 assert(not step and not PSSShortcuts.enabled())
@@ -815,4 +818,22 @@ do
     assert(not fresh.forcednightvisionstack[1])
     ThePlayer.components.playervision=v
     print("PASS full vision returns after delayed component replacement")
+end
+
+do
+    for _,fullMode in ipairs({false,true}) do
+        v.forcenightvision=true
+        rpc("b","",true,true,"13:1")
+        if fullMode then PSSNight.cycle() else handlers.sight("13:1",1) end
+        now=now+1 tick()
+        assert(not PSSNight.active())
+        v.forcenightvision=false
+        now=now+1 tick()
+        assert(PSSNight.active() and #v.forcednightvisionstack==1)
+        now=now+1 tick()
+        assert(#v.forcednightvisionstack==1)
+        rpc("","")
+        assert(#v.forcednightvisionstack==0)
+    end
+    print("PASS personal night vision expires without changing the observed component")
 end

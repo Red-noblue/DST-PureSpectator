@@ -718,6 +718,22 @@ local function personal(n)
     handlers.panel(roster(n))
     sent=nil
 end
+do
+    commands.obpanel.localfn()
+    local r=roster(8)
+    r.rank=1
+    handlers.panel(r)
+    find(current,"权限管理").click()
+    find(current,">").click()
+    assert(current.offset==5)
+    current.selected="p6"
+    handlers.panel(roster(8))
+    assert(current.page==1 and current.offset==0 and current.selected==nil)
+    assert(find(current,">") and not find(current,"<"))
+    find(current,"跟随").click()
+    assert(sent[3]=="p1")
+    print("PASS demotion resets management pagination and selection")
+end
 personal(6)
 assert(not find(current,"搜索"))
 local stale=find(current,"跟随")

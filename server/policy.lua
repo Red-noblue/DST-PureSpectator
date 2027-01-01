@@ -145,6 +145,14 @@ local function samePanel(old,data)
     return true
 end
 
-PSSPolicy = {panelAccess=panelAccess,samePanel=samePanel,restoreDefaults=restoreDefaults,fields=fields,pack=pack,rank=rank, can=can, grant=grant, change=change, configure=configure,
+-- The two client/server sight flags share one bounded integer on the wire.
+local function packSight(night,goggles)
+    return (night and 1 or 0)+(goggles and 2 or 0)
+end
+local function unpackSight(bits)
+    if G.type(bits)~="number" or bits%1~=0 or bits<0 or bits>3 then return end
+    return bits%2==1,bits>=2
+end
+PSSPolicy = {packSight=packSight,unpackSight=unpackSight,panelAccess=panelAccess,samePanel=samePanel,restoreDefaults=restoreDefaults,fields=fields,pack=pack,rank=rank, can=can, grant=grant, change=change, configure=configure,
     rules=rules, defaults=defaults, choices=choices, version=function() return revision end,
     forget=function(p) temporary[p]=nil end}

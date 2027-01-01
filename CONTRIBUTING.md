@@ -11,6 +11,7 @@ Run from the repository root. These tests use simulated game objects.
 ```sh
 luac5.1 -p server/*.lua
 lua5.1 tests/server-state.lua
+lua5.1 experiments/vision-layers-test.lua
 lua5.1 tests/server-camera.lua
 lua5.1 tests/server-panel.lua
 lua5.1 tests/server-config.lua

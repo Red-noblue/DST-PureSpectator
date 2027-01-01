@@ -217,7 +217,9 @@ function Panel:Receive(data)
     if not changed and not self.saving then return end
     if self.saving or data.rank<2 then self.draft=nil end
     self.saving=nil
-    if self.page>(data.rank==2 and 4 or data.rank==1 and 3 or 1) then self.page=1 end
+    if self.page>(data.rank==2 and 4 or data.rank==1 and 3 or 1) then
+        self.page,self.offset,self.selected=1,0,nil
+    end
     self:Draw()
 end
 function Panel:Act(op,id)
