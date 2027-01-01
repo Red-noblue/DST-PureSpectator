@@ -11,7 +11,9 @@
 
 ## 开放讨论（未排期）
 
-[观战时，你希望自己的角色留在原地吗？ #10](https://github.com/Red-noblue/DST-PureSpectator/issues/10) 欢迎分享游戏场景与期望。「灵魂出窍」尚未决定是否开发，也未指定技术方案或目标版本。
+如果你正跟着朋友出海，留在营地的身体遇到猎犬，你希望游戏怎么提醒你？你会继续看，还是立刻回去？欢迎到 [Steam「羊符咒」讨论帖](https://steamcommunity.com/workshop/filedetails/discussion/3864144182/613217442882212290/) 或 [GitHub #10](https://github.com/Red-noblue/DST-PureSpectator/issues/10) 说说你会怎么玩。
+
+当前版本会隐藏角色，让它随镜头移动。「灵魂出窍」仍在讨论，尚未决定是否开发，也没有目标版本。
 
 ## 输入设计约定
 
