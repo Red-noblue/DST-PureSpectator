@@ -300,3 +300,51 @@ do
     assert(hot.chill==.5 and hot.AddChill==original)
     print("PASS hot food stays warm in a held bag but cools on the ground and after exit")
 end
+
+-- A content mod can use a native prefab name but supply its own scheduler.
+-- Unsupported clocks must not abort entry or receive a synthetic duration.
+do
+    local p,b,t=fixture()
+    local n=b.task
+    n.left=0/0
+    request(p,"free")
+    assert(p.update and b.task==n and not n.cancelled,"took over an invalid expiry")
+    assert(t.timers.buffover.paused)
+    request(p,"exit")
+    local q,temp=mealPlayer(40)
+    local old=temp.bellytask
+    old.left="custom"
+    request(q,"free")
+    assert(q.update and temp.bellytask==old and not old.cancelled)
+    request(q,"exit")
+    print("PASS incompatible night and meal clocks stay with their original scheduler")
+end
+
+do
+    local p,t=mealPlayer(40)
+    local original=t.OnSave
+    function t:OnSave()
+        self:SetTemperatureInBelly(40,18)
+        return original(self)
+    end
+    request(p,"free")
+    advance(5)
+    local record=t:OnSave()
+    local replacement=t.bellytask
+    assert(record.bellytime==18 and record.bellytemperaturedelta==40)
+    request(p,"exit")
+    assert(t.bellytask==replacement and not replacement.cancelled)
+    print("PASS a warmed meal refreshed within the save callback keeps the new duration")
+end
+
+do
+    local p,t=mealPlayer(40)
+    local previous=t.bellytask
+    function previous:Cancel()
+        self.cancelled=true
+        p.events.houndwarning(p)
+    end
+    request(p,"free")
+    assert(not p.update and previous.cancelled and t.bellytask~=previous and t.bellytask.left==3)
+    print("PASS interrupted meal suspension resumes the original lifetime exactly once")
+end

@@ -367,27 +367,36 @@ local function freezeTimer(s,buff,timer,key)
     if s.closed then resume() else return held end
 end
 
+-- A one-shot task has no native pause. Leave the attached state intact,
+-- remember only the remaining time and let its owner rebuild the callback.
+local function holdDeadline(s,obj,key,current,patch,restart)
+    local task=obj[key]
+    if s.closed or G.type(task)~="table" or G.type(task.Cancel)~="function"
+        or G.type(obj.OnSave)~="function" then return end
+    local ok,left=G.pcall(G.GetTaskRemaining,task)
+    if not ok or G.type(left)~="number" or not (left>0 and left<G.math.huge) then return end
+    local function owned() return obj[key]==nil and current() end
+    local function save(_,...) patch(left,...) end
+    local function resume() restart(left) end
+    if holdEffect(s,obj,owned,save,resume) and obj[key]==task and current() then
+        obj[key]=nil
+        task:Cancel()
+    end
+end
+
 local function freezeEffect(p,s,debuffs,name,buff)
     if not buff or buff==p or not buff.components then return end
     local attached,timer=buff.components.debuff,buff.components.timer
     if attached and attached.target and attached.target~=p then return end
     if (buff.prefab=="nightvision_buff" or buff.prefab=="ghostvision_buff")
-        and buff.task and buff.task.Cancel and buff.OnSave and buff.OnLoad then
-        -- Let the original loader recreate its private expiry callback.
-        local task=buff.task
-        local left=G.GetTaskRemaining(task)
-        if not left or left<=0 then return end
-        local function owned()
-            return buff:IsValid() and not buff.task and debuffs:GetDebuff(name)==buff
+        and buff.task and G.type(buff.OnLoad)=="function" then
+        local function current()
+            return buff:IsValid() and debuffs:GetDebuff(name)==buff
         end
-        local function save(_,_,record)
+        local function save(left,_,record)
             if record and record.remaining==nil then record.remaining=left end
         end
-        local function resume() buff:OnLoad({remaining=left}) end
-        if holdEffect(s,buff,owned,save,resume) and buff.task==task then
-            buff.task=nil
-            task:Cancel()
-        end
+        holdDeadline(s,buff,"task",current,save,function(left) buff:OnLoad({remaining=left}) end)
     elseif timer and timer~=p.components.timer and (not timer.inst or timer.inst==buff)
         and timer.timers and timer.OnSave and timer.PauseTimer and timer.ResumeTimer then
         local slots={}
@@ -402,28 +411,23 @@ end
 -- All native warming and cooling meals use one expiry task, regardless
 -- of recipe. Keep the effect itself in place and suspend only its end.
 local function freezeMeal(p,s,temp)
-    if s.closed or not temp or (temp.inst and temp.inst~=p) or not temp.OnSave
-        or not temp.SetTemperatureInBelly then return end
-    local task,delta,due=temp.bellytask,temp.bellytemperaturedelta,temp.bellytime
-    if not task or not task.Cancel or delta==nil or not due then return end
-    local left=G.GetTaskRemaining(task)
-    if not left or left<=0 then return end
-    local function owns()
-        return p:IsValid() and p.components.temperature==temp and temp.bellytask==nil
+    if not temp or (temp.inst and temp.inst~=p) or not temp.bellytask
+        or G.type(temp.SetTemperatureInBelly)~="function" then return end
+    local delta,due=temp.bellytemperaturedelta,temp.bellytime
+    if G.type(delta)~="number" or G.type(due)~="number" then return end
+    local function current()
+        return p:IsValid() and p.components.temperature==temp
             and temp.bellytime==due and temp.bellytemperaturedelta==delta
     end
-    local function save(_,data)
-        -- An exit can happen between the native copy and this callback.
-        -- Patch only a copy that still contains the old deadline.
+    local function save(left,data)
+        -- Exit or refresh can happen between copying the record and returning it.
         if data and data.bellytemperaturedelta==delta and data.bellytime==due-G.GetTime() then
             data.bellytime=left
         end
     end
-    local function resume() temp:SetTemperatureInBelly(delta,left) end
-    if holdEffect(s,temp,owns,save,resume) and temp.bellytask==task then
-        temp.bellytask=nil
-        task:Cancel()
-    end
+    holdDeadline(s,temp,"bellytask",current,save,function(left)
+        temp:SetTemperatureInBelly(delta,left)
+    end)
 end
 
 local function freezeEffects(p,s)
