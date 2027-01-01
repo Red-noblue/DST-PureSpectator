@@ -10,6 +10,14 @@ You're cooking back at camp when a friend starts fighting Dragonfly. By the time
 
 With Pure Spectator, pick your friend from the player list and watch how they dodge. Move the camera to get a better angle, then leave spectator mode to go back to camp. You don't have to become a ghost first, and dinner keeps cooking while you watch.
 
+<p align="center">
+  <img src="assets/demos/spectate-return.gif" width="576" alt="You start at the portal, watch your friend by the campfire, then return to the portal when you stop spectating.">
+</p>
+<p align="center">
+  You're the Wilson at the portal. Your friend is the one by the fire.<br>
+  <a href="https://www.youtube.com/watch?v=Zts54lH3lrg">Watch 40 seconds of gameplay</a>
+</p>
+
 ## Watch a friend
 
 The host subscribes and enables Pure Spectator under **Server Mods**. Everyone loads the same mod. You don't need a separate client mod or Global Positions. Admins grant access by default. If friends want to watch each other, the host can set **Access** to **Everyone**.
@@ -19,6 +27,59 @@ The in-game buttons are in Chinese. Here's what to look for.
 1. Stand on safe ground, out of combat. Put away your light and clear any item from your cursor.
 2. Press **Tab → 观战面板** (spectator panel), or type `/obpanel` in chat. Pick a teammate and click **跟随** (follow). If there are several tabs, choose **我的观战**.
 3. Click **退出观战** (exit) to return to your starting point. If the toolbar is hidden, you can also exit from the panel. If your starting point is unsafe, the server looks for land nearby.
+
+## Gameplay GIFs
+
+<details>
+<summary><strong>01–03　Following a friend</strong> · Whose health am I seeing?</summary>
+
+**01　Read your friend's stats.** The numbers below the name at the top belong to the player you're watching. The three meters in the upper right are yours. The host needs to enable **Target stats** first.
+
+<img src="assets/demos/01-follow.gif" width="640" loading="lazy" alt="The camera follows a teammate. A gold box highlights their name, then their health, hunger and sanity.">
+
+**02　Pick a teammate.** Open **观战面板** and click **跟随** (follow) under a friend's name. The names in this clip are examples.
+
+<img src="assets/demos/02-players.gif" width="640" loading="lazy" alt="The highlight moves from a teammate's portrait and name to the Follow button below.">
+
+**03　Hide the HUD.** Click **电影模式** (cinema). The camera keeps following your friend. Move the pointer to the top edge to bring the toolbar back.
+
+<img src="assets/demos/03-cinema.gif" width="640" loading="lazy" alt="The toolbar, inventory and status meters disappear while the camera stays on the same teammate.">
+
+</details>
+
+<details>
+<summary><strong>04–06　After dark</strong> · How can I see the path behind my friend?</summary>
+
+**04　Start with 原生视野** (natural vision). Your friend has no night vision in this clip. As dusk turns to night, the path fades beyond the firelight.
+
+<img src="assets/demos/04-night.gif" width="640" loading="lazy" alt="Night falls over camp. Your friend is still visible beside the fire.">
+
+**05　Switch to 完全视野** (full vision). Check the clock in the upper right. It's still night, and only your spectator view gets brighter.
+
+<img src="assets/demos/05-full-vision.gif" width="640" loading="lazy" alt="The path and trees come into view at the same campsite when full vision turns on.">
+
+**06　Adjust the brightness.** Open **设置** (settings). The top slider controls brightness and the bottom one sets the camera speed in free view.
+
+<img src="assets/demos/06-settings.gif" width="640" loading="lazy" alt="The gold box highlights the brightness slider, then the camera speed slider.">
+
+</details>
+
+<details>
+<summary><strong>07–09　Free view and exit</strong> · Can I follow a rabbit? How do I get back?</summary>
+
+**07　Follow a rabbit.** In free view, open **生物与船** (creatures and boats) and pick a nearby Rabbit or Chester. You control the camera while they go their own way.
+
+<img src="assets/demos/07-creatures.gif" width="640" loading="lazy" alt="The creatures and boats menu opens with a Rabbit and Chester available to follow.">
+
+**08　Save up to three views.** Frame a shot, click **机位** (camera spots) and choose a slot. These bookmarks clear when you leave spectator mode.
+
+<img src="assets/demos/08-bookmarks.gif" width="640" loading="lazy" alt="Opening the camera spots menu reveals three temporary bookmark slots.">
+
+**09　Take control again.** Click **退出观战** (exit). Here, the message **已返回原位** in the lower left confirms you're back at the portal.
+
+<img src="assets/demos/09-return.gif" width="640" loading="lazy" alt="The camera returns to your Wilson by the portal. A gold box marks the return message in the lower left.">
+
+</details>
 
 ## Find your angle
 
