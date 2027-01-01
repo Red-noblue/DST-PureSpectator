@@ -4,7 +4,7 @@
 
 **[前往 Steam 创意工坊订阅](https://steamcommunity.com/sharedfiles/filedetails/?id=3864144182)** · [English](README.md) · [反馈问题或建议](https://github.com/Red-noblue/DST-PureSpectator/issues/new/choose) · [参与开发](CONTRIBUTING.md)
 
-**0.8.0-integration-dev.2 · 本地整合版，客户端与服务端需使用同一版本** · [开发路线与输入约定](docs/roadmap.md)
+**0.8.0 整合测试版 · 第 2 版**（本地构建 `0.8.0-integration-dev.2`，客户端与服务端需要使用同一版） · [开发路线与输入约定](docs/roadmap.md)
 
 玩家名单每页最多六人，分两行显示。收藏的玩家在下次打开面板时置顶，可跟随人数超过 6 人时显示搜索。
 

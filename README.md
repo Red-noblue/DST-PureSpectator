@@ -4,7 +4,7 @@
 
 **[Subscribe on Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3864144182)** · [简体中文](README.zh-CN.md) · [Report a bug or request a feature](https://github.com/Red-noblue/DST-PureSpectator/issues/new/choose) · [Contribute](CONTRIBUTING.md)
 
-**0.8.0-integration-dev.2 · Local build, matching client and server required** · [Roadmap and input design (Chinese)](docs/roadmap.md)
+**0.8.0 integration test build 2** (local build `0.8.0-integration-dev.2`, matching client and server required) · [Roadmap and input design (Chinese)](docs/roadmap.md)
 
 The roster fits six players per page in two rows. Favourites appear first when you reopen the roster. Search appears above six eligible players.
 
