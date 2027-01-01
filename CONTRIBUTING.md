@@ -10,6 +10,7 @@ Run from the repository root. These tests use simulated game objects.
 
 ```sh
 luac5.1 -p server/*.lua
+luac5.1 -p tests/integration/*.lua
 lua5.1 tests/server-state.lua
 lua5.1 experiments/vision-layers-test.lua
 lua5.1 experiments/character-clocks-test.lua
@@ -29,15 +30,20 @@ lua5.1 tests/server-cleanup.lua
 lua5.1 tests/server-effects.lua
 lua5.1 tests/server-character.lua
 lua5.1 tests/server-reconnect.lua
-lua5.1 tests/server-retention.lua
 lua5.1 tests/upgrade-policy.lua server/policy.lua
+lua5.1 tests/server-retention.lua
+lua5.1 tests/server-marks.lua
+lua5.1 tests/server-creature.lua
+lua5.1 tests/server-transitions.lua
+lua5.1 tests/soak-run.lua boat
+lua5.1 tests/soak-run.lua mixed fast 2
 ```
 
 Windows users can use Lua 5.1's lua.exe and check each file separately with luac.exe. No Steam account is needed for these tests.
 
-The three soak commands above run accelerated replays. See [timing and limitations](docs/compatibility-070.md) for paced mode. Experimental scripts stay outside the server package.
+The soak commands above run accelerated replays. See [timing and limitations](docs/compatibility-070.md) for paced mode. CI also packages the committed server directory and checks the ZIP with `tests/check-package.py`. Integration scripts get a syntax check only. See the [CI workflow](.github/workflows/test.yml) for the exact commands.
 
-三组耐久测试默认加速执行。真实计时方法见[复跑说明](docs/compatibility-070.md)。实验目录不随模组分发。
+以上耐久测试均用加速回放，真实计时方法见[复跑说明](docs/compatibility-070.md)。CI 还会将已提交的 server 目录打包，用 `tests/check-package.py` 检查 ZIP。专服测试脚本只做语法检查，实验目录不随模组分发。具体命令见 [CI 工作流](.github/workflows/test.yml)。
 
 ## Multiplayer checks · 双人验证
 

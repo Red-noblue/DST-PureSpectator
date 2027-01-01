@@ -1,59 +1,68 @@
-<p align="center"><img src="assets/cover.png" width="200" alt="A watchful eye above a campfire"></p>
+<p align="center"><img src="assets/cover.png" width="144" alt="A watchful eye above a campfire"></p>
 
 # Pure Spectator · 纯观战
 
-**[Subscribe on Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3864144182)** · [简体中文](README.zh-CN.md) · [Report a bug or request a feature](https://github.com/Red-noblue/DST-PureSpectator/issues/new/choose) · [Contribute](CONTRIBUTING.md)
+[Subscribe on Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3864144182) · [简体中文](README.zh-CN.md) · [Changelog](CHANGELOG.md) · Public beta `0.8.1-dev.1`
 
-**0.8.1 development build · Beta** (`0.8.1-dev.1`) · [Roadmap and input design (Chinese)](docs/roadmap.md)
+**What if Don't Starve Together had a spectator mode?**
 
-**Already subscribed?** Keep the same Workshop item. Back up the world first. Update the host and all clients together. On a dedicated server, update and restart both the surface and the caves.
+You're cooking back at camp when a friend starts fighting Dragonfly. By the time you get there, you might have missed the whole fight.
 
-Watch your friends fight Dragonfly or sail out to sea in **Don’t Starve Together** without dying first. Follow a teammate, find your own camera angle, or stay on shore and watch the boat come in. When you exit, you return to your starting point. If it’s no longer safe, the server looks for land nearby.
+With Pure Spectator, pick your friend from the player list and watch how they dodge. Move the camera to get a better angle, then leave spectator mode to go back to camp. You don't have to become a ghost first, and dinner keeps cooking while you watch.
 
-## Your first session
+## Watch a friend
 
-**Hosting?** Subscribe and enable Pure Spectator under **Server Mods**. Everyone loads the same Workshop item. No separate client mod or Global Positions required. Admins grant access by default. If everyone is happy to be watched, set **Access** to **Everyone**.
+The host subscribes and enables Pure Spectator under **Server Mods**. Everyone loads the same mod. You don't need a separate client mod or Global Positions. Admins grant access by default. If friends want to watch each other, the host can set **Access** to **Everyone**.
 
-The in-game panel uses Chinese labels. Here’s what to click.
+The in-game buttons are in Chinese. Here's what to look for.
 
-1. Stand on safe ground, out of combat. Put away your light and clear your cursor.
-2. Press **Tab → 观战面板** or type `/obpanel` in chat. Click **跟随** under a friend’s name. Each page lists up to six teammates. Search appears above six eligible players. Favourites come first when you reopen the panel. If there are several tabs, choose **我的观战**.
-3. Choose **退出观战** on the toolbar to return. The same button is available in the spectator panel if the toolbar is hidden.
+1. Stand on safe ground, out of combat. Put away your light and clear any item from your cursor.
+2. Press **Tab → 观战面板** (spectator panel), or type `/obpanel` in chat. Pick a teammate and click **跟随** (follow). If there are several tabs, choose **我的观战**.
+3. Click **退出观战** (exit) to return to your starting point. If the toolbar is hidden, you can also exit from the panel. If your starting point is unsafe, the server looks for land nearby.
 
 ## Find your angle
 
-| To… | Try this |
+| What you'd like to do | What to click |
 | --- | --- |
-| Watch a fight from the side | Use your movement keys to roam if allowed. Rotate and zoom as usual. Select **恢复跟随** to catch up. |
-| Record without the inventory bar | Choose **电影模式** to hide inventory, personal stats and crafting. Chat and names stay visible. Move the pointer to the top edge and choose **标准界面** to switch back. |
-| Make room on screen | Click or drag **移位** to dock the standard toolbar at the top or bottom. The toolbar stays put as chat messages appear and fade. The game remembers your choice. Tap **收起** to collapse it. |
-| Check a teammate’s health | Ask the host to enable **Target stats**, then select **目标状态** while following. Sharing defaults to off. Hosts can share health alone or include hunger and sanity. A red exclamation mark appears at 30% health or below. |
-| Watch at night | **原生视野** follows the target’s night vision or uses local lighting while roaming. **完全视野** brightens the scene independently. Leaving restores any personal night vision still in effect. |
-| Adjust brightness or slow the camera | Open **设置** to change brightness in Full vision (default 80%) or set roaming speed to 10–100% of the server limit. Choose **全速** to reset speed. |
-| Keep character state | Spectating pauses existing night vision fruit, warming and cooling meals, standard food buffs, Woodie’s form meter and Wanda’s aging, pending damage and healing. They resume on exit. |
+| Watch a fight from the side | If the host allows roaming, use your movement keys to leave follow mode. Rotate and zoom as usual. Click **恢复跟随** to catch up. |
+| Find a friend again | Click **收藏** to save a favourite. Next time you open the panel, favourites come first, then up to three recent targets from this session. Each page fits six players. **搜索** (search) appears when more than six players are available to follow. |
+| Record a clean shot | **电影模式** (cinema) hides inventory, crafting and your status meters. Chat and names stay visible. Move the pointer to the top edge and click **标准界面** to switch back. |
+| See at night | **原生视野** follows a teammate's night vision or uses local lighting while roaming. Click it for **完全视野** (full vision) and adjust brightness in **设置**. When you exit, your own night vision resumes if it's still active. |
+| Check a friend's health | If the host enables **Target stats**, follow a player in standard mode and click **目标状态**. The host can share health alone or add hunger and sanity. A red exclamation mark appears at 30% health or below. |
+| Move the toolbar out of the way | In standard mode, click or drag **移位** to dock at the top or bottom. The game remembers your choice. Click **收起** to collapse it. |
 
-### Creatures, boats and saved viewpoints
+<details>
+<summary>Follow a boat or set up a shot from the dock</summary>
 
-Choose **生物与船** to browse on-screen creatures and boats within 20 units, nearest first. Movement changes the framing without controlling the creature. Boat tracking requires ocean movement.
+The host needs to allow roaming and teleporting. Boat tracking also needs ocean movement. Expand the toolbar and click **生物与船**. The list shows supported targets on screen within 20 units of your viewing position, nearest first, three per page. You can follow Rabbits, Beefalo, Chester, Glommer, Dragonfly and wooden boats.
 
-Switching between camp and the docks? With roaming and teleport enabled, select **机位** in free view to save up to three viewpoints. They clear when you exit and never change your return point.
+For example, **兔子 右 6** means a rabbit about six units to your right. Use movement keys to frame the shot without steering the creature. Click **解除跟随** to stop tracking. If the list is empty, move closer and click **重新查找** to look again.
+
+To switch between camp and the docks, click **机位** in free view. You can save three viewpoints. They clear when you exit and never change your return point.
+
+</details>
 
 ## If something feels stuck
 
-**A friend is missing from the list.** You both need to be on the same shard. You can’t follow someone into the caves from the surface. If your target leaves, the camera may stay behind in free view. Choose **退出观战** to regain control of your character.
+**I have permission but can't start.** Check the message on screen. Followers, hound warnings, combat and certain boss abilities can block spectating. If **恢复跟随** doesn't respond after several quick switches, wait a moment and try again.
 
-**You have permission but can’t start.** Stand on safe ground, finish combat, put away light sources and clear your cursor. Followers, hound warnings and certain arenas can also block spectating. If Resume Follow doesn’t respond after several quick switches, wait a moment and try again.
+**I can't find a friend.** You both need to be on the surface or both in the caves. If your target leaves, the camera may stay behind in free view. Click **退出观战** to regain control of your character.
 
-**What happens to your inventory?** Items you brought into spectator mode keep their warmth, freshness, fuel and durability under normal use while you hold them. World time and your personal survival clock keep running. New, refreshed or custom effects may keep ticking. Removed effects stay removed.
-
-**What happens to your character?** The server hides and moves your character to load the scene around the camera. Normal hunger drain and character controls pause. You still use a player slot and can wake nearby areas. Other mods may share your position or map. Restart any ActionQueue RB3 queue or Auto Walking route after you exit.
+**Where did Settings go?** Expand the toolbar. If you're watching a teammate's stats, click **收起状态** to bring back **设置** (settings). Full vision starts at 80% brightness. Set roaming speed from 10% to 100% of the server limit, or click **全速** to reset it.
 
 <details>
-<summary>Optional shortcuts and mod conflicts</summary>
+<summary>What happens to my character and inventory?</summary>
 
-Movement, rotation and zoom use your game settings. The shortcuts below start off. Enable them in **观战面板** for this session. Stick with the buttons if you already use Shift for queued actions or the arrow keys with Aerial View.
+The game hides your character and moves it with the camera to load the scene. Your controls and normal hunger drain pause. World time and your survival days keep ticking. You still occupy a player slot and may wake nearby areas. Other mods may share your position or map.
 
-When enabled, **Shift + ↑** is the only spectator shortcut active both in normal play and while spectating. Entering spectator mode may stop queued actions and automatic walking. Start those tasks again manually after exiting.
+Hot food you brought with you stays warm while you hold it. Normal spoilage, fuel use and wear pause. Timers for night vision fruit, warming or cooling meals and other supported food buffs resume on exit. Woodie's form meter and Wanda's age, pending damage and healing also pause. New, refreshed or custom effects may keep ticking. Removed effects stay removed. [Details and exceptions in Chinese](docs/vision-layers.md#角色状态冻结专项)
+
+</details>
+
+<details>
+<summary>Optional shortcuts and other mods</summary>
+
+Movement, rotation and zoom use your game settings. Shift shortcuts are off by default. Enable them in **我的观战** for this session. Only Shift + ↑ works both inside and outside spectator mode.
 
 | Shortcut | Action |
 | --- | --- |
@@ -62,17 +71,23 @@ When enabled, **Shift + ↑** is the only spectator shortcut active both in norm
 | Shift + Space | Resume following |
 | Shift + F | Select a supported target under the pointer |
 
+Use the buttons if you already use Shift for queued actions or the arrow keys with Aerial View. Entering spectator mode interrupts ActionQueue RB3 queues and Auto Walking routes. Start those tasks again after exiting. [Client mod tests](docs/compatibility-070.md) · [Server mod tests](docs/workshop-compatibility.md) (in Chinese)
+
 </details>
 
 <details>
-<summary>Permissions for hosts and moderators</summary>
+<summary>How do I grant access?</summary>
 
-Spectator managers can grant or revoke access and stop a regular player’s session. Only game admins can appoint managers or save settings. Temporary grants expire on disconnect or shard change. Persistent grants, appointments and settings roll back with the shard save. Lowering the spectator cap only affects new sessions.
+With default settings, an admin opens **观战面板 → 权限管理**, selects a player and chooses **临时授权** (temporary) or **长期授权** (persistent). Temporary grants expire on disconnect, shard transfer or restart. Persistent grants, appointments and settings roll back with the shard save.
+
+Spectator managers can grant and revoke access and stop a regular player's session. Only game admins can appoint or remove managers and save settings. Lowering the spectator cap only affects new sessions. Target stats are off by default.
 
 </details>
 
-## Installation and updates
+## Installation and feedback
 
-Windows is the primary test platform. On macOS, use the Workshop. Back up your world and update and restart all shards together. For manual installs, use the same version on the server and every client. Disable duplicate Workshop copies.
+We test primarily on Windows and recommend the Workshop on macOS too. For manual installs, download the [PureSpectatorServer ZIP](https://github.com/Red-noblue/DST-PureSpectator/releases/tag/v0.8.1-dev.1). Use the same version on the server and all clients, with only one copy enabled. [Dedicated server setup and rollback](docs/hosting.md)
 
-[Dedicated servers](docs/hosting.md) · [Download](https://github.com/Red-noblue/DST-PureSpectator/releases/tag/v0.8.1-dev.1) · [Changelog](CHANGELOG.md) · [HUD test notes in Chinese](docs/immersive-080.md) · [MIT license](LICENSE)
+Share an [idea on Steam](https://steamcommunity.com/workshop/filedetails/discussion/3864144182/613217072871539629/), [report a bug or mod conflict](https://steamcommunity.com/workshop/filedetails/discussion/3864144182/613217072871539602/) or [open a GitHub issue](https://github.com/Red-noblue/DST-PureSpectator/issues/new/choose). For a bug, tell us what you clicked, what happened and which other mods were running.
+
+[Roadmap in Chinese](docs/roadmap.md) · [HUD tests in Chinese](docs/immersive-080.md) · [Contribute](CONTRIBUTING.md) · [MIT license](LICENSE)
